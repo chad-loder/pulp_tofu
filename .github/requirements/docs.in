@@ -1,10 +1,11 @@
 # pulp-docs' dependencies at the commit .github/workflows/pages.yml checks out, plus its
 # build backend, so the job can install pulp-docs itself without build isolation.
-GitPython~=3.1.44
+# GitPython and mkdocs-material are newer than pulp-docs allows, for their security fixes.
+GitPython~=3.2.1
 hatchling~=1.14
 mkdocs-literate-nav~=0.6.1
 mkdocs-macros-plugin~=1.3.7
-mkdocs-material~=9.6.7
+mkdocs-material~=9.7.7
 mkdocs-site-urls~=0.2.0
 mkdocs~=1.6.1
 mkdocstrings-python~=1.14.1
