@@ -6,7 +6,7 @@ yamllint
 zizmor
 
 # The functional-test runner: Ansible starts the containers, scripts/*.sh use the rest.
-ansible~=10.3.0
+ansible~=12.2.0
 boto3
 docker
 jsonpatch
