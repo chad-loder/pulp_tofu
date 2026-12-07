@@ -364,11 +364,9 @@ class TofuMirror(Handler):
         content_artifact = await ContentArtifact.objects.aget(
             content=package, relative_path=package.relative_path
         )
-        existing = (
-            await RemoteArtifact.objects.select_related("remote")
-            .filter(content_artifact=content_artifact, remote=remote)
-            .afirst()
-        )
+        # pulpcore reads both relations in async code, where a lazy load raises.
+        loaded = RemoteArtifact.objects.select_related("remote", "content_artifact")
+        existing = await loaded.filter(content_artifact=content_artifact, remote=remote).afirst()
         if existing is not None:
             return existing
         try:
@@ -389,9 +387,7 @@ class TofuMirror(Handler):
         try:
             await remote_artifact.asave()
         except IntegrityError:
-            return await RemoteArtifact.objects.select_related("remote").aget(
-                content_artifact=content_artifact, remote=remote
-            )
+            return await loaded.aget(content_artifact=content_artifact, remote=remote)
         return remote_artifact
 
 
