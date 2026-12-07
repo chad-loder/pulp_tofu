@@ -55,7 +55,7 @@ pulp_scheme: "https"
 image:
   name: "pulp"
   tag: "ci_build"
-  ci_base: "ghcr.io/pulp/pulp-ci-centos9:latest"
+  ci_base: "ghcr.io/pulp/pulp-ci-centos10:latest"
   source: "${COMPONENT_SOURCE}"
   ci_requirements: $(test -f ci_requirements.txt && echo -n true || echo -n false)
   upperbounds: $(test "${TEST}" = "pulp" && echo -n true || echo -n false)
@@ -84,6 +84,7 @@ if [ "$TEST" = "s3" ]; then
     env:
       RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
       RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+      RUSTFS_REGION: "eu-central-1"
     command: "server /data"
 s3_test: true
 rustfs_access_key: "${RUSTFS_ACCESS_KEY}"

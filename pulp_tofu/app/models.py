@@ -411,6 +411,18 @@ class TofuDistribution(Distribution, AutoAddObjPermsMixin):
         # joinpath splits base_path at its slashes into segments.
         return prefix.joinpath(*domain, self.base_path, "")
 
+    def served_repository(self) -> "tuple[TofuRepository | None, RepositoryVersion | None]":
+        """The repository and the version of it to serve: the pinned one, or else the latest.
+
+        pulpcore 3.105 has no ``get_repository_publication_and_version`` to call instead.
+        """
+        if self.repository_version is not None:
+            return self.repository_version.repository.cast(), self.repository_version
+        if self.repository is not None:
+            repository: TofuRepository = self.repository.cast()
+            return repository, repository.latest_version()
+        return None, None
+
     @override
     def content_handler(self, path: str) -> web.Response:  # pyright: ignore[reportIncompatibleMethodOverride]
         # The generic content route would proxy arbitrary paths to the remote.

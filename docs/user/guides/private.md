@@ -49,11 +49,13 @@ delete only their own tokens.
 
 ## Authenticate CI with Workload Identity
 
-From pulpcore 3.120, pulpcore's Workload Identity accepts a CI provider's short-lived
-OIDC token as the bearer token, and grants roles for each request from claim rules. An
-administrator enables it in pulpcore's settings. The registry and the namespace
-`publish` action then accept those tokens, with nothing more to configure in
-pulp_tofu.
+Workload Identity needs pulpcore 3.120 or later. On an older release, give the job a
+registry token instead.
+
+pulpcore's Workload Identity accepts a CI provider's short-lived OIDC token as the bearer
+token, and grants roles for each request from claim rules. An administrator enables it in
+pulpcore's settings. The registry and the namespace `publish` action then accept those
+tokens, with nothing more to configure in pulp_tofu.
 
 Grant the job `tofu.tofunamespace_consumer` to read, or
 `tofu.tofunamespace_collaborator` to publish.

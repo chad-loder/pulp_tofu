@@ -1,0 +1,46 @@
+---
+# Self-hosted Renovate, as a GitHub App installed on this repository alone: an App's key
+# can write to every repository the App is installed on. Skipped until these exist:
+#   - repository variable RENOVATE_GITHUB_APP_CLIENT_ID: the App's client ID
+#   - secret RENOVATE_APP_PRIVATE_KEY, in a `renovate` environment limited to main
+name: "Renovate"
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: "renovate"
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: "Renovate"
+    if: "vars.RENOVATE_GITHUB_APP_CLIENT_ID != ''"
+    runs-on: "ubuntu-latest"
+    environment: "renovate"
+    permissions: {}
+    steps:
+      - name: "GitHub App installation token"
+        id: "token"
+        uses: "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1" # v3.2.0
+        with:
+          client-id: "${{ vars.RENOVATE_GITHUB_APP_CLIENT_ID }}"
+          private-key: "${{ secrets.RENOVATE_APP_PRIVATE_KEY }}"
+          permission-contents: "write"
+          permission-pull-requests: "write"
+          permission-issues: "write"
+          permission-workflows: "write"
+          permission-checks: "read"
+          permission-statuses: "read"
+          permission-administration: "read"
+          permission-vulnerability-alerts: "read"
+      - uses: "renovatebot/github-action@6d26fcf0275dc65624cbc3d51fe78bc773f98321" # v46.3.6
+        with:
+          token: "${{ steps.token.outputs.token }}"
+        env:
+          RENOVATE_REPOSITORIES: "${{ github.repository }}"
+          RENOVATE_ONBOARDING: "false"

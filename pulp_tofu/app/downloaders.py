@@ -110,7 +110,7 @@ class ResumingHttpDownloader(HttpDownloader):
         if resuming:
             if self._validator is None:
                 raise ResumeRefusedError(
-                    f"{display_url(self.url)}offered no strong validator to resume with"
+                    f"{display_url(self.url)} offered no strong validator to resume with"
                 )
             headers = {
                 **headers,
@@ -158,15 +158,15 @@ class ResumingHttpDownloader(HttpDownloader):
         """Accept only a 206 that continues exactly where the stream stopped."""
         if response.status != 206:
             raise ResumeRefusedError(
-                f"{display_url(self.url)}answered {response.status} to a resumed range"
+                f"{display_url(self.url)} answered {response.status} to a resumed range"
             )
         try:
             content_range = parse_content_range(response.headers.get("Content-Range", ""))
         except ContentRangeError as exc:
             raise ResumeRefusedError(
-                f"{display_url(self.url)}sent an unusable Content-Range"
+                f"{display_url(self.url)} sent an unusable Content-Range"
             ) from exc
         if content_range.start != self._delivered:
-            raise ResumeRefusedError(f"{display_url(self.url)}resumed at {content_range.start}")
+            raise ResumeRefusedError(f"{display_url(self.url)} resumed at {content_range.start}")
         if self._length is not None and content_range.instance_length != self._length:
-            raise ResumeRefusedError(f"{display_url(self.url)}changed length during the download")
+            raise ResumeRefusedError(f"{display_url(self.url)} changed length during the download")

@@ -281,7 +281,7 @@ class TofuRepositoryVersionViewSet(core.RepositoryVersionViewSet):
     }
 
 
-class TofuDistributionViewSet(core.DistributionViewSet, core.RolesMixin):  # type: ignore[misc]
+class TofuDistributionViewSet(core.DistributionViewSet, core.RolesMixin):
     """OpenTofu provider network mirrors."""
 
     endpoint_name = "tofu"  # type: ignore[assignment]

@@ -1,0 +1,87 @@
+---
+# One functional-test run in a Pulp container, on plugin_template's test harness
+# (.ci/ansible and scripts/). Needs the artifacts of ci.yml's build job.
+name: "Functional tests"
+
+on:
+  workflow_call:
+    inputs:
+      scenario:
+        description: "plugin_template scenario: pulp, lowerbounds, s3 or azure."
+        required: true
+        type: "string"
+      pulpcore-branch:
+        description: "Release branch to install with the pulp scenario; empty for the newest."
+        default: ""
+        type: "string"
+      pulpcore-ref:
+        description: "Git ref of pulp/pulpcore to install instead of a release."
+        default: ""
+        type: "string"
+      experimental:
+        description: "Let this run fail without failing the calling workflow."
+        default: false
+        type: "boolean"
+
+permissions: {}
+
+jobs:
+  test:
+    name: "Test"
+    runs-on: "ubuntu-latest"
+    continue-on-error: "${{ inputs.experimental }}"
+    timeout-minutes: 60
+    permissions:
+      contents: "read"
+    defaults:
+      run:
+        shell: "bash"
+        working-directory: "pulp_tofu"
+    env:
+      TEST: "${{ inputs.scenario }}"
+      PULPCORE_BRANCH: "${{ inputs.pulpcore-branch }}"
+      PULPCORE_REF: "${{ inputs.pulpcore-ref }}"
+      PY_COLORS: "1"
+      ANSIBLE_FORCE_COLOR: "1"
+      UV_SYSTEM_PYTHON: "1"
+    steps:
+      # The harness expects both checkouts side by side under these names.
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          path: "pulp_tofu"
+          persist-credentials: false
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          repository: "pulp/pulp-openapi-generator"
+          ref: "dd0a8f8e74e30c11a9d369cd5b11fbd26a341b18" # main
+          path: "pulp-openapi-generator"
+          persist-credentials: false
+      - uses: "$/.github/actions/setup-uv-pinned"
+      - uses: "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c" # v8.0.1
+        with:
+          name: "packages"
+          path: "pulp_tofu/dist/"
+      - uses: "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c" # v8.0.1
+        with:
+          name: "bindings"
+          path: "pulp_tofu/"
+      - name: "Unpack the bindings"
+        run: |
+          mkdir ../pulp-openapi-generator/pulp_tofu-client
+          tar xf tofu-python-client.tar -C ../pulp-openapi-generator/pulp_tofu-client
+      - name: "Install runner tools"
+        run: "uv pip install --no-build --require-hashes -r .github/requirements/ci.txt"
+      - name: "Prepare the scenario"
+        run: ".github/workflows/scripts/before_install.sh"
+      - name: "Start Pulp"
+        run: ".github/workflows/scripts/install.sh"
+      - name: "Show the setup"
+        run: ".github/workflows/scripts/before_script.sh"
+      - name: "Run the tests"
+        run: ".github/workflows/scripts/script.sh"
+      - name: "Report deprecations"
+        run: |
+          docker logs pulp 2>&1 | { grep -i pulpcore.deprecation || true; } | sort -u | sed 's/^/::warning::/'
+      - name: "Pulp logs"
+        if: "failure()"
+        run: "docker logs pulp"

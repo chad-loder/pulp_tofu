@@ -105,8 +105,7 @@ class _RegistryView(APIView):
 
     @staticmethod
     def _versions(served: "_Served", provider_type: str) -> "QuerySet[ProviderVersion]":
-        distribution = served.distribution
-        _, repository_version, _ = distribution.get_repository_publication_and_version()
+        _, repository_version = served.distribution.served_repository()
         if repository_version is None:
             return ProviderVersion.objects.none()
         hostname = served.namespace.content_hostname or registry_hostname()
@@ -119,7 +118,7 @@ class _RegistryView(APIView):
 
     @staticmethod
     def _modules(served: "_Served", name: str, system: str) -> "QuerySet[ModuleVersion]":
-        _, repository_version, _ = served.distribution.get_repository_publication_and_version()
+        _, repository_version = served.distribution.served_repository()
         if repository_version is None:
             return ModuleVersion.objects.none()
         return ModuleVersion.objects.filter(
