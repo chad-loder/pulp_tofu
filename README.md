@@ -8,6 +8,8 @@ A [Pulp](https://pulpproject.org/) plugin that serves OpenTofu providers and mod
 
 Documentation: <https://chad-loder.github.io/pulp_tofu/>
 
+Works with pulpcore 3.105 through 3.129, on Python 3.12 or later.
+
 - **Pull-through mirror.** OpenTofu installs public providers through Pulp. Pulp fetches
   each provider the first time someone asks for it, checks its publisher's signature,
   and keeps a copy for later installs.

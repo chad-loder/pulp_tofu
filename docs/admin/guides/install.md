@@ -2,8 +2,11 @@
 
 Prerequisites:
 
-- pulpcore 3.116 or later, and below 3.130
+- pulpcore 3.105 or later, and below 3.130
 - Python 3.12 or later
+
+If you run Pulp's container images, use 3.118 or later. The 3.105 images have Python 3.11,
+which is too old for the plugin.
 
 pulp_tofu is not on PyPI yet. Install it from git, into the same environment as
 pulpcore:

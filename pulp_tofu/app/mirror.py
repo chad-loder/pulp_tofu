@@ -243,9 +243,7 @@ class TofuMirror(Handler):
         if distribution is None:
             raise PathNotResolved(request.path)
         await sync_to_async(self._permit)(request, distribution)
-        repository, repository_version, _ = await sync_to_async(
-            distribution.get_repository_publication_and_version
-        )()
+        repository, repository_version = await sync_to_async(distribution.served_repository)()
         return distribution, repository, repository_version
 
     async def _source(self, request: web.Request) -> _Source:

@@ -36,12 +36,13 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-  "pulpcore>=3.116.0,<3.130",
-  "aiohttp>=3.10.10,<3.15",  # Same bounds as pulpcore 3.116.
-  "Django>=5.2.0,<5.3",  # Same bounds as pulpcore 3.116.
-  "djangorestframework>=3.14.0,<=3.17.1",  # Same bounds as pulpcore 3.116.
-  "pysequoia>=0.1.33,<0.2",  # Same bounds as pulpcore 3.116.
-  "yarl>=1.12.0,<1.25",  # Same bounds as pulpcore 3.116.
+  "pulpcore>=3.105.0,<3.130",
+  # Same bounds as pulpcore 3.125; the lower ones also resolve with 3.105.
+  "aiohttp>=3.10.10,<3.15",
+  "Django>=5.2.0,<5.3",
+  "djangorestframework>=3.14.0,<3.19",
+  "pysequoia>=0.1.36,<0.2",
+  "yarl>=1.12.0,<1.26",
   "pyhaul>=1.0.0,<2",  # ETag and Content-Range parsing for resumed downloads.
   "semantic_version>=2.9,<2.11",  # Same bounds as pulp_ansible.
 ]
@@ -57,8 +58,11 @@ pulp_tofu = "pulp_tofu:default_app_config"
 pulp_tofu = "pulp_tofu.pytest_plugin"
 
 [dependency-groups]
-# Local development only; Pulp's CI installs from the *_requirements.txt files.
+# Local checks and CI's lint job; .github/requirements/dev.txt locks both groups.
 lint = [
+  # Pinned here, not in tool.uv's constraint-dependencies: `uv pip install` applies those
+  # to every install run from this directory, including CI's newest-pulpcore install.
+  "pulpcore==3.118.9",
   "ruff==0.15.22",  # Inside plugin_template's >=0.15.11,<0.16.
   "mypy==2.4.0",
   "pyright==1.1.414",
@@ -68,14 +72,14 @@ lint = [
 test = [
   "pytest==9.1.1",
   "pytest-xdist==3.8.0",
-  "pytest-timeout==2.5.0",
+  "pytest-timeout==2.4.0",
 ]
 
 [tool.uv]
 default-groups = ["lint", "test"]
 exclude-newer = "168h"
-# Local checks run against the pulpcore release the functional tests run on.
-constraint-dependencies = ["pulpcore==3.116.1"]
+# The plugin must work with each pulpcore release as soon as users can install it.
+exclude-newer-package = { pulpcore = false, pulpcore-client = false }
 
 [tool.mypy]
 python_version = "3.12"
@@ -196,7 +200,7 @@ ignore = [
     "AGENTS.md",
     "CHANGES/**",
     "CLAUDE.md",
-    "doc_requirements.txt",
+    ".dockerignore",
     "lint_requirements.txt",
     "docs/**",
     "template_config.yml",

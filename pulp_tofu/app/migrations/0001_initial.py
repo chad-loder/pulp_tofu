@@ -13,7 +13,8 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('core', '0154_task_api_version'),
+        # The last core migration in pulpcore 3.105; a later one breaks installs on 3.105.
+        ('core', '0145_domainize_import_export'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
