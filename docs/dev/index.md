@@ -1,8 +1,31 @@
 # Developing pulp_tofu
 
-The repository follows [plugin_template](https://github.com/pulp/plugin_template). Its
-GitHub workflows are the ones Pulp's CI runs, and
-[oci-env](https://github.com/pulp/oci_env) runs the same tests locally.
+The repository follows [plugin_template](https://github.com/pulp/plugin_template). CI
+runs the functional tests on the template's harness, in `.ci/ansible` and
+`.github/workflows/scripts`, and [oci-env](https://github.com/pulp/oci_env) runs the same
+tests locally. The workflows are this repository's own. Do not run
+`plugin-template --github` here, because it overwrites them.
+
+## Supported pulpcore releases
+
+The plugin supports pulpcore 3.105 up to, but not including, 3.130. CI runs the functional
+tests on both ends of that range and on 3.118:
+
+| functional test run | pulpcore it installs |
+| --- | --- |
+| oldest pulpcore and dependencies | the newest 3.105 patch release, with the plugin's other dependencies at their lower bounds |
+| pulpcore 3.118 | the newest 3.118 patch release |
+| newest pulpcore, S3 storage, Azure storage | the newest release |
+| pulpcore main | the `main` branch, every night. A failure here does not fail CI. |
+
+pulpcore 3.105 lacks some of the newer plugin API. Before you use a pulpcore function,
+check that 3.105 has it.
+
+## CI's locked requirements
+
+CI installs its own tools from the hash-locked files in `.github/requirements`. To update
+one, run the command in its header. After you change a dependency in `pyproject.toml`,
+update `dev.txt`.
 
 ## Checks without Pulp
 
@@ -10,9 +33,13 @@ GitHub workflows are the ones Pulp's CI runs, and
 
 | command | checks |
 | --- | --- |
-| `uv run ruff check` and `uv run ruff format --check` | what CI's lint job checks |
-| `PYTHONPATH=dev uv run mypy pulp_tofu` and `uv run pyright` | strict typing, configured in `pyproject.toml` and `pyrightconfig.json` |
+| `uv run ruff check` and `uv run ruff format --check` | lint and formatting |
+| `PYTHONPATH=dev uv run mypy pulp_tofu/app pulp_tofu/tests/unit dev` | strict typing, configured in `pyproject.toml` |
+| `uv run pyright pulp_tofu/app pulp_tofu/tests/unit dev` | strict typing, configured in `pyrightconfig.json` |
 | `uv run pytest pulp_tofu/tests/unit` | unit tests |
+
+CI runs the same checks. The type checks skip the functional tests, which import generated
+bindings.
 
 `dev/pulp_dev_settings.py` lets the Django mypy plugin load pulpcore's settings
 outside a deployment.
