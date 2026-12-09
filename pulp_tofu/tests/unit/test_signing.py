@@ -6,6 +6,7 @@ from pysequoia import SignatureMode, Tsk, sign
 from pulp_tofu.app.signing import (
     Fingerprint,
     SignatureError,
+    Trust,
     parse_sha256sums,
     verify_sha256sums,
 )
@@ -85,6 +86,19 @@ def test_trusted_fingerprints_exclude_other_offered_keys(
         verify_sha256sums(sums, sig, [key], trusted=frozenset({other}))
     trusted = frozenset({Fingerprint(RANDOM_FINGERPRINT)})
     assert verify_sha256sums(sums, sig, [key], trusted=trusted).fingerprint == RANDOM_FINGERPRINT
+
+
+def test_an_empty_trusted_set_admits_no_key(published: tuple[bytes, bytes, str]) -> None:
+    sums, sig, key = published
+    with pytest.raises(SignatureError, match="trusted"):
+        verify_sha256sums(sums, sig, [key], trusted=frozenset())
+
+
+def test_trust_without_fingerprints_admits_any_key() -> None:
+    assert Trust(fingerprints=None).admits("ab" * 20)
+    limited = Trust(fingerprints=frozenset({Fingerprint(RANDOM_FINGERPRINT)}))
+    assert (limited.admits(RANDOM_FINGERPRINT), limited.admits("ab" * 20)) == (True, False)
+    assert not Trust(fingerprints=frozenset()).admits(RANDOM_FINGERPRINT)
 
 
 def test_parse_rejects_malformed_line() -> None:

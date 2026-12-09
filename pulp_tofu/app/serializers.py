@@ -249,11 +249,27 @@ class TofuRemoteSerializer(platform.RemoteSerializer):
         required=False,
         default=list,
         help_text=_(
-            "OpenPGP fingerprints whose signatures this remote accepts. Empty accepts "
-            "the keys the registry publishes with each provider; set, it refuses any "
-            "other key, including unsigned providers."
+            "OpenPGP fingerprints whose signatures this remote accepts. With neither "
+            "signing_keys nor keyring set, the remote accepts the keys the registry "
+            "publishes with each provider; otherwise it refuses any other key, including "
+            "unsigned providers."
         ),
     )
+    keyring = platform.DetailRelatedField(
+        required=False,
+        allow_null=True,
+        view_name_pattern=r"repositories(-.*/.*)?-detail",
+        queryset=apps.get_model("core", "OpenPGPKeyring").objects.all(),
+        help_text=_(
+            "An OpenPGP keyring whose keys this remote accepts, besides signing_keys. Its "
+            "keys verify even when the registry offers none. An empty keyring adds no "
+            "keys but still limits the remote to signing_keys."
+        ),
+    )
+
+    def validate_keyring(self, keyring: object) -> object:
+        """Refuse a keyring the caller cannot see."""
+        return _visible_keyring(self.context, keyring)
 
     def validate_includes(self, value: list[str]) -> list[str]:
         """Refuse constraints OpenTofu would refuse, with OpenTofu's reason."""
@@ -301,6 +317,7 @@ class TofuRemoteSerializer(platform.RemoteSerializer):
             "metadata_ttl",
             "require_signatures",
             "signing_keys",
+            "keyring",
         )
         model = models.TofuRemote
 
@@ -527,14 +544,7 @@ class TofuNamespaceSerializer(platform.ModelSerializer):
 
     def validate_keyring(self, keyring: object) -> object:
         """Refuse a keyring the caller cannot see."""
-        user = getattr(self.context.get("request"), "user", None)
-        allowed = keyring is None or (
-            isinstance(keyring, Model)
-            and has_any_level_perm(user, "core.view_openpgpkeyring", keyring)
-        )
-        if not allowed:
-            raise serializers.ValidationError(_("Unknown keyring."))
-        return keyring
+        return _visible_keyring(self.context, keyring)
 
     def validate_distribution(
         self, distribution: models.TofuDistribution | None
@@ -745,6 +755,23 @@ def _release_files(attrs: Mapping[str, object]) -> dict[str, UploadedFile | Arti
                 raise serializers.ValidationError({"artifacts": _("Unknown artifact.")})
             by_name[str(name)] = artifact
     return by_name
+
+
+def _visible_keyring(context: Mapping[str, object], keyring: object) -> object:
+    """``keyring``, if the requesting user may view it.
+
+    pulpcore's update task validates again with ``request`` set to None, after the API
+    validated the same data for the user; that pass skips the check.
+    """
+    if "request" in context and context["request"] is None:
+        return keyring
+    user = getattr(context.get("request"), "user", None)
+    allowed = keyring is None or (
+        isinstance(keyring, Model) and has_any_level_perm(user, "core.view_openpgpkeyring", keyring)
+    )
+    if not allowed:
+        raise serializers.ValidationError(_("Unknown keyring."))
+    return keyring
 
 
 def _filter_entries(field: str, entries: list[str]) -> list[str]:

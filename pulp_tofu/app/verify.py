@@ -6,6 +6,8 @@ Shared by the content app's pull-through handler and the sync task.
 import asyncio
 import logging
 
+from asgiref.sync import sync_to_async
+
 from pulpcore.plugin.util import get_domain
 
 from .hashes import Sha256Hex
@@ -41,9 +43,13 @@ async def fetch_provider_version(
         client.fetch_bytes(info.shasums_url), client.fetch_bytes(info.shasums_signature_url)
     )
     signer: Signer | None
-    trusted = remote.trusted_fingerprints
-    if info.signing_keys or trusted:
-        signer = verify_sha256sums(shasums, signature, info.signing_keys, trusted=trusted)
+    trust = await sync_to_async(remote.trust)()
+    if trust.fingerprints is not None:
+        # Pulp's copies first: verify_sha256sums keeps the first copy of each key.
+        keys = [*trust.keys, *info.signing_keys]
+        signer = verify_sha256sums(shasums, signature, keys, trusted=trust.fingerprints)
+    elif info.signing_keys:
+        signer = verify_sha256sums(shasums, signature, info.signing_keys)
     elif address.hostname == KEYLESS_REGISTRY and not remote.require_signatures:
         signer = None
     else:

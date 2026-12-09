@@ -28,7 +28,7 @@ from pulpcore.plugin.util import get_domain, get_domain_pk
 from .hashes import Sha256Hex, parse_sha256
 from .protocol import Platform, PlatformKey, ProviderAddress, registry_host
 from .provider_filter import ProviderFilter
-from .signing import Fingerprint, SignatureError, parse_fingerprint, verify_sha256sums
+from .signing import Fingerprint, SignatureError, Trust, parse_fingerprint, verify_sha256sums
 
 type Policy = Literal["immediate", "on_demand", "streamed"]
 
@@ -80,6 +80,24 @@ def _strings(value: object) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     return tuple(item for item in value if isinstance(item, str))
+
+
+def _keyring_keys(keyring: Repository, *, armored: bool = True) -> list[tuple[Fingerprint, str]]:
+    """The fingerprint and ASCII-armored form of each key in the keyring's latest version.
+
+    With ``armored`` False, the armored form is "", which saves its queries.
+    """
+    public_key = apps.get_model("core", "OpenPGPPublicKey")
+    version = keyring.latest_version()
+    if version is None:
+        return []
+    held: list[tuple[Fingerprint, str]] = []
+    for key in public_key.objects.filter(pk__in=version.content):
+        fingerprint = parse_fingerprint(str(key.fingerprint))
+        if fingerprint is not None:
+            text = key.represent(repository_version=version) if armored else ""
+            held.append((fingerprint, text))
+    return held
 
 
 class ProviderVersion(Content):
@@ -251,11 +269,26 @@ class TofuRemote(Remote, AutoAddObjPermsMixin):
     metadata_ttl = models.PositiveIntegerField(default=3600)
     require_signatures = models.BooleanField(default=False)
     signing_keys = models.JSONField(default=list)
+    # pulpcore's keyring repository; pulpcore.plugin does not export the model. PROTECT,
+    # because without its keyring the remote would accept any key the registry offers.
+    keyring = models.ForeignKey(
+        "core.OpenPGPKeyring", null=True, on_delete=models.PROTECT, related_name="tofu_remotes"
+    )
 
-    @property
-    def trusted_fingerprints(self) -> frozenset[Fingerprint]:
-        """``signing_keys`` fingerprints; empty trusts the keys the registry offers."""
-        return frozenset(f for s in _strings(self.signing_keys) if (f := parse_fingerprint(s)))
+    def trust(self, *, keys: bool = True) -> Trust:
+        """The keys this remote accepts: ``signing_keys`` and the keyring's keys.
+
+        With neither set, any key the registry offers. A keyring, even an empty one,
+        limits the remote to the keys listed. With ``keys`` False, ``Trust.keys`` is
+        empty, for callers that need only the fingerprints.
+        """
+        fingerprints = {f for s in _strings(self.signing_keys) if (f := parse_fingerprint(s))}
+        if self.keyring is None:
+            return Trust(fingerprints=frozenset(fingerprints) or None)
+        held = _keyring_keys(self.keyring, armored=keys)
+        fingerprints.update(f for f, _ in held)
+        armored = tuple(k for _, k in held) if keys else ()
+        return Trust(fingerprints=frozenset(fingerprints), keys=armored)
 
     @property
     def provider_filter(self) -> ProviderFilter:
@@ -515,12 +548,7 @@ class TofuNamespace(BaseModel, AutoAddObjPermsMixin):
         """The ASCII-armored public keys in the keyring's latest version."""
         if self.keyring is None:
             return []
-        public_key = apps.get_model("core", "OpenPGPPublicKey")
-        version = self.keyring.latest_version()
-        return [
-            key.represent(repository_version=version)
-            for key in public_key.objects.filter(pk__in=version.content)
-        ]
+        return [armored for _, armored in _keyring_keys(self.keyring)]
 
     class Meta:
         default_related_name = "%(app_label)s_%(model_name)s"

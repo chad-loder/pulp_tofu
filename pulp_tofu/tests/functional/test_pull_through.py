@@ -1,5 +1,7 @@
+import dataclasses
 import hashlib
 import io
+import secrets
 import time
 from collections.abc import Callable
 from typing import Any
@@ -7,6 +9,7 @@ from typing import Any
 import pytest
 
 from pulpcore.client.pulp_tofu.exceptions import ApiException
+from pulpcore.tests.functional.utils import PulpTaskError
 
 from pulp_tofu.app.hashes import h1_hash
 
@@ -119,6 +122,53 @@ def test_constraints_opentofu_refuses_are_refused(
         )
     assert error.value.status == 400
     assert "prefix should not be used when specifying versions" in str(error.value.body)
+
+
+def test_a_keyring_limits_the_keys_a_remote_accepts(
+    mirror: Mirror,
+    pulpcore_bindings: Any,
+    gen_object_with_cleanup: Callable[..., Any],
+    monitor_task: Callable[[str], Any],
+) -> None:
+    keyring = gen_object_with_cleanup(
+        pulpcore_bindings.RepositoriesOpenpgpKeyringApi, {"name": secrets.token_hex(8)}
+    )
+    mirror.update_remote(keyring=keyring.pulp_href)
+    try:
+        assert mirror.get("1.0.0.json").status == 502
+
+        response = pulpcore_bindings.ContentOpenpgpPublickeyApi.create(
+            file=("key.asc", mirror.registry.armored_key.encode()), repository=keyring.pulp_href
+        )
+        monitor_task(response.task)
+        mirror.registry.state.unsigned = True
+        assert mirror.json("1.0.0.json")["archives"]
+
+        delete = pulpcore_bindings.RepositoriesOpenpgpKeyringApi.delete(keyring.pulp_href)
+        with pytest.raises(PulpTaskError):
+            monitor_task(delete.task)
+    finally:
+        # The remote protects its keyring, which cleanup deletes first.
+        mirror.update_remote(keyring=None)
+
+
+def test_a_stored_version_is_served_only_through_remotes_that_trust_its_signer(
+    mirror: Mirror,
+    tofu_remote_factory: Callable[..., Any],
+    tofu_repository_factory: Callable[..., Any],
+    tofu_distribution_factory: Callable[..., Any],
+) -> None:
+    assert mirror.json("1.0.0.json")["archives"]
+    strict = tofu_remote_factory(
+        url=mirror.remote.url, ca_cert=mirror.remote.ca_cert, signing_keys=["ab" * 20]
+    )
+    other = dataclasses.replace(
+        mirror,
+        remote=strict,
+        repository=(repository := tofu_repository_factory()),
+        distribution=tofu_distribution_factory(remote=strict, repository=repository),
+    )
+    assert other.get("1.0.0.json").status == 502
 
 
 def test_signature_from_another_key_is_refused(mirror: Mirror) -> None:
