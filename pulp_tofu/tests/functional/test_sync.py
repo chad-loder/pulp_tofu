@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from pulpcore.client.pulp_tofu.exceptions import ApiException
 from pulpcore.tests.functional.utils import PulpTaskError
 
 from .conftest import Mirror
@@ -61,6 +62,21 @@ def test_sync_selects_only_versions_the_remote_admits(
     with pytest.raises(PulpTaskError) as error:
         tofu_sync(mirror.repository, mirror.remote, _selection(mirror, versions=["1.1.0"]))
     assert "excluded by the remote's filters" in error.value.task.error["description"]
+
+
+def test_sync_without_a_selection_fetches_what_the_includes_name(
+    mirror: Mirror, tofu_sync: Callable[..., Any]
+) -> None:
+    provider = f"*/{NAMESPACE}/{mirror.provider_type}"
+    mirror.update_remote(includes=[f"{provider} ~> 1.0.0", f"{provider} 1.1.0"])
+    tofu_sync(mirror.repository, mirror.remote, [])
+    assert {p.version for p in mirror.packages()} == {"1.0.0", "1.1.0"}
+
+    mirror.update_remote(includes=[f"*/{NAMESPACE}/*"])
+    with pytest.raises(ApiException) as error:
+        tofu_sync(mirror.repository, mirror.remote, [])
+    assert error.value.status == 400
+    assert "matches more than one provider" in str(error.value.body)
 
 
 def test_synced_repository_serves_without_upstream_metadata(

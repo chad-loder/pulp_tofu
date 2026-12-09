@@ -48,6 +48,7 @@ from pulp_tofu.app.protocol import (
     ProviderAddress,
     protocols_supported,
 )
+from pulp_tofu.app.provider_filter import ProviderFilter, UnlistedProvidersError
 from pulp_tofu.app.registry import RegistryClient, UpstreamError, UpstreamVersion
 from pulp_tofu.app.signing import SignatureError
 from pulp_tofu.app.tasks.hashing import record_h1
@@ -91,7 +92,8 @@ def synchronize(**kwargs: Unpack[SyncKwargs]) -> None:
     """Create a repository version holding the selected providers and modules.
 
     An empty ``versions`` selects the ``latest`` releases; an empty ``platforms``
-    selects every platform. Provider archives download now under the ``immediate``
+    selects every platform. With no providers or modules named, each of the remote's
+    includes that names one provider selects the newest version it admits. Provider archives download now under the ``immediate``
     policy and on first request otherwise. Module sources are always fetched now, since
     Pulp packs them.
     """
@@ -269,6 +271,10 @@ class RegistryStage(Stage):
         await self.put(DeclarativeContent(content=unit, d_artifacts=[d_artifact]))
 
     async def _select(self, client: RegistryClient) -> AsyncGenerator[_Selected]:
+        if not self._providers and not self._modules:
+            async for item in self._select_includes(client):
+                yield item
+            return
         remote = self._remote
         provider_filter = remote.provider_filter
         for wanted in self._providers:
@@ -282,16 +288,7 @@ class RegistryStage(Stage):
             ]
             if refused:
                 raise SyncError(f"{address} {', '.join(refused)} excluded by the remote's filters")
-            try:
-                listing = await client.versions(address)
-            except UpstreamError as exc:
-                raise SyncError(f"{address}: {exc}") from exc
-            available = {
-                v.version: v
-                for v in listing
-                if protocols_supported(v.protocols)
-                and provider_filter.admits_version(address, v.version)
-            }
+            available = await self._available(client, provider_filter, address)
             versions = wanted["versions"] or latest_releases(list(available), wanted["latest"])
             if not versions:
                 raise SyncError(f"{address} has no installable release the remote's filters admit")
@@ -300,6 +297,49 @@ class RegistryStage(Stage):
                 raise SyncError(f"{address} has no installable version {', '.join(missing)}")
             for version in versions:
                 yield _Selected(address=address, upstream=available[version])
+
+    async def _select_includes(self, client: RegistryClient) -> AsyncGenerator[_Selected]:
+        """For each include naming one provider, the newest version it admits."""
+        remote = self._remote
+        provider_filter = remote.provider_filter
+        try:
+            named = provider_filter.named_providers(remote.hostname)
+        except UnlistedProvidersError as exc:
+            raise SyncError(str(exc)) from exc
+        if not named:
+            raise SyncError(f"The remote's includes name no provider on {remote.hostname}")
+        listings: dict[ProviderAddress, dict[str, UpstreamVersion]] = {}
+        chosen: set[tuple[ProviderAddress, str]] = set()
+        for address, entry in named:
+            if address not in listings:
+                listings[address] = await self._available(client, provider_filter, address)
+            available = listings[address]
+            version = entry.newest(available)
+            if version is None:
+                raise SyncError(
+                    f"{address} has no installable release matching {entry.constraints.text}"
+                    if entry.constraints
+                    else f"{address} has no installable release the remote's filters admit"
+                )
+            if (address, version) not in chosen:
+                chosen.add((address, version))
+                yield _Selected(address=address, upstream=available[version])
+
+    @staticmethod
+    async def _available(
+        client: RegistryClient, provider_filter: ProviderFilter, address: ProviderAddress
+    ) -> dict[str, UpstreamVersion]:
+        """The provider's upstream versions OpenTofu can install and the filters admit."""
+        try:
+            listing = await client.versions(address)
+        except UpstreamError as exc:
+            raise SyncError(f"{address}: {exc}") from exc
+        return {
+            v.version: v
+            for v in listing
+            if protocols_supported(v.protocols)
+            and provider_filter.admits_version(address, v.version)
+        }
 
     async def _emit(self, client: RegistryClient, item: _Selected) -> None:
         remote = self._remote
