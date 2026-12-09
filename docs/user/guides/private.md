@@ -55,7 +55,8 @@ registry token instead.
 pulpcore's Workload Identity accepts a CI provider's short-lived OIDC token as the bearer
 token, and grants roles for each request from claim rules. An administrator enables it in
 pulpcore's settings. The registry and the namespace `publish` action then accept those
-tokens, with nothing more to configure in pulp_tofu.
+tokens, with nothing more to configure in pulp_tofu. pulpcore accepts any issuer that
+publishes its keys at a JWKS URL, such as GitHub Actions or Forgejo Actions.
 
 Grant the job `tofu.tofunamespace_consumer` to read, or
 `tofu.tofunamespace_collaborator` to publish.

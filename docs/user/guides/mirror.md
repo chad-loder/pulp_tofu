@@ -101,6 +101,29 @@ provider_installation {
 }
 ```
 
+## Mirror several registries
+
+A distribution pulls through one remote, and a remote serves one registry host. To mirror
+registry.opentofu.org and registry.terraform.io, create a remote and a distribution for
+each. Both distributions can share one repository, because Pulp keeps each provider
+under its registry's hostname.
+
+```hcl
+provider_installation {
+  network_mirror {
+    url     = "https://pulp.example/pulp/tofu/opentofu/"
+    include = ["registry.opentofu.org/*/*"]
+  }
+  network_mirror {
+    url     = "https://pulp.example/pulp/tofu/terraform/"
+    include = ["registry.terraform.io/*/*"]
+  }
+  direct {
+    exclude = ["registry.opentofu.org/*/*", "registry.terraform.io/*/*"]
+  }
+}
+```
+
 OpenTofu requires `https` for a network mirror. It sends no credentials when it
 downloads an archive, so any content guard on the distribution must allow anonymous
 reads.

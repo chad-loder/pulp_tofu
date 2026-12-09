@@ -56,7 +56,7 @@ locations:
 
 | path | send to | why |
 | --- | --- | --- |
-| `/pulp/tofu/` | content app | Mirror downloads. Turn off response buffering, so OpenTofu receives an archive while Pulp is still fetching it. Proxy over HTTP/1.1: over HTTP/1.0, a download that Pulp aborts reaches OpenTofu looking complete. |
+| `/pulp/tofu/` | content app | Mirror downloads. Change it together with `TOFU_MIRROR_PATH_PREFIX`. Turn off response buffering, so OpenTofu receives an archive while Pulp is still fetching it. Proxy over HTTP/1.1: over HTTP/1.0, a download that Pulp aborts reaches OpenTofu looking complete. |
 | `/.well-known/terraform.json` | API | Registry discovery. In nginx, use an exact-match location, so it wins over any `/.well-known/` block, such as the ACME block in Pulp's container images. |
 | `/tofu/` | API | The registry. Change it together with `TOFU_REGISTRY_PATH_PREFIX`. |
 

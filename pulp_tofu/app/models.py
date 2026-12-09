@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 logger = getLogger(__name__)
 
-MIRROR_PATH_PREFIX = "/pulp/tofu/"
+MIRROR_PATH_PREFIX = f"/{str(settings.TOFU_MIRROR_PATH_PREFIX).strip('/')}/"
 # Module archives sit below this segment of a distribution's path. No provider origin
 # hostname can be "_modules", so the provider routes never claim these paths.
 MODULES_SEGMENT = "_modules"
@@ -390,7 +390,7 @@ class TofuRepository(Repository, AutoAddObjPermsMixin):
 
 
 class TofuDistribution(Distribution, AutoAddObjPermsMixin):
-    """Serves the provider network mirror protocol below ``/pulp/tofu/<base_path>/``."""
+    """Serves the provider network mirror protocol below ``MIRROR_PATH_PREFIX<base_path>/``."""
 
     TYPE = "tofu"  # type: ignore[assignment]
 

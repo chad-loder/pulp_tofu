@@ -125,6 +125,31 @@ This step uses curl because pulp-cli cannot send a bearer token. On pulpcore 3.1
 later, the job can instead use the CI provider's OIDC token through pulpcore's Workload
 Identity. See [Run a Private Registry](site:pulp_tofu/docs/user/guides/private/).
 
+Publishing also accepts every credential pulpcore's own authentication accepts, such as
+a password, or a `Remote-User` header from an authenticating proxy. The job's account
+then needs `tofu.tofunamespace_collaborator` on the namespace. A proxy that sets
+`Remote-User` must remove any `Remote-User` header the client sent.
+
+## Keep existing source addresses
+
+Published providers get `TOFU_REGISTRY_HOSTNAME` as their hostname. To keep addresses
+that already use another hostname, for example `estate.example/infra/widget` from a
+filesystem mirror, set `TOFU_REGISTRY_HOSTNAME = "estate.example"` and leave
+`TOFU_REGISTRY_ENABLED` off. Then point a network mirror at the namespace's distribution:
+
+```hcl
+provider_installation {
+  network_mirror {
+    url     = "https://pulp.example/pulp/tofu/published/"
+    include = ["estate.example/*/*"]
+  }
+}
+```
+
+State files and lock files keep working, with no `tofu state replace-provider`. One Pulp
+publishes under one hostname, and turning the registry on later makes Pulp answer for
+that hostname.
+
 ## Troubleshooting
 
 When you publish providers, you might encounter the following issues.
