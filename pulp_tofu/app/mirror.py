@@ -42,7 +42,6 @@ from .protocol import (
     ArchiveEntry,
     Platform,
     ProviderAddress,
-    address_allowed,
     archive_url,
     describe_error,
     index_document,
@@ -80,7 +79,7 @@ class _Source:
         remote = self.remote
         if remote is None or remote.hostname != self.address.hostname:
             return None
-        if not address_allowed(self.address, remote.include_patterns, remote.exclude_patterns):
+        if not remote.provider_filter.admits(self.address):
             return None
         return remote
 
@@ -97,6 +96,7 @@ class TofuMirror(Handler):
         if source.repository_version is not None:
             local = self._local_versions(source).values_list("version", flat=True)
             versions.update([v async for v in local])
+        listed = False
         if (remote := source.upstream) is not None:
             try:
                 listing = await self._listing(remote, source.address)
@@ -104,8 +104,13 @@ class TofuMirror(Handler):
                 if not versions:
                     raise
                 listing = []  # The repository still answers while upstream is down.
-            versions.update(v.version for v in listing if protocols_supported(v.protocols))
-        if not versions:
+            usable = [v.version for v in listing if protocols_supported(v.protocols)]
+            listed = bool(usable)
+            admits = remote.provider_filter.admits_version
+            versions.update(v for v in usable if admits(source.address, v))
+        # A provider whose versions the filters all remove gets an empty index, so
+        # OpenTofu reports that no release matches rather than that it doesn't exist.
+        if not versions and not listed:
             raise PathNotResolved(request.path)
         return _json(index_document(sorted(versions)))
 
@@ -333,8 +338,8 @@ class TofuMirror(Handler):
             if local is not None:
                 return local
         remote = source.upstream
-        if remote is None:
-            raise PathNotResolved(str(source.address))
+        if remote is None or not remote.provider_filter.admits_version(source.address, version):
+            raise PathNotResolved(f"{source.address} {version}")
         existing = await ProviderVersion.objects.filter(
             **_address_filter(source.address), version=version, _pulp_domain=get_domain()
         ).afirst()

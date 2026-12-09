@@ -35,13 +35,67 @@ serves one registry host. These fields are specific to this plugin:
 | field (CLI option) | meaning |
 | --- | --- |
 | `policy` (`--policy`) | When Pulp stores archives. `on_demand` stores each archive the first time a client asks for it. `streamed` serves archives without storing them. `immediate` downloads archives during a [sync](site:pulp_tofu/docs/user/guides/sync/). |
-| `includes`, `excludes` (`--include`, `--exclude`, repeatable) | `hostname/namespace/type` glob patterns, for example `registry.opentofu.org/hashicorp/*`. Pulp fetches no provider outside them. |
+| `includes`, `excludes` (`--include`, `--exclude`, repeatable) | Which providers and versions Pulp may fetch. See [Limit what the remote fetches](#limit-what-the-remote-fetches). |
 | `metadata_ttl` (`--metadata-ttl`) | How many seconds Pulp reuses a provider's version list before it refreshes the list. Default 3600. |
 | `require_signatures` (`--require-signatures`) | Refuse unsigned providers from registry.opentofu.org. Other registries must always sign. |
 | `signing_keys` (`--signing-key`, repeatable) | OpenPGP fingerprints this remote accepts. When empty, Pulp accepts the keys the registry publishes. |
 
 The remote refuses `username` and `password`, because pulpcore would send them to the
 archive download hosts as well as to the registry.
+
+### Limit what the remote fetches
+
+Each `includes` or `excludes` entry is a `hostname/namespace/type` glob pattern,
+optionally followed by version constraints written as in a `required_providers` block.
+Patterns are case-sensitive.
+
+=== "pulp-cli"
+
+    ```bash
+    pulp tofu remote update --name opentofu \
+      --include "registry.opentofu.org/hashicorp/aws ~> 6.0" \
+      --include "registry.opentofu.org/hashicorp/random = 3.7.2" \
+      --include "registry.opentofu.org/integrations/*" \
+      --exclude "registry.opentofu.org/hashicorp/aws 6.3.0"
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -u admin -X PATCH --json '{
+      "includes": [
+        "registry.opentofu.org/hashicorp/aws ~> 6.0",
+        "registry.opentofu.org/hashicorp/random = 3.7.2",
+        "registry.opentofu.org/integrations/*"
+      ],
+      "excludes": ["registry.opentofu.org/hashicorp/aws 6.3.0"]
+    }' "$PULP<remote pulp_href>"
+    ```
+
+- With no `includes`, the remote may fetch any provider. Otherwise it fetches only
+  providers an include matches. An include with constraints admits the versions
+  `tofu init` would accept under them, so a pre-release needs an exact `= 7.0.0-beta1`.
+- An exclude without constraints removes the whole provider. An exclude with
+  constraints removes the versions in their range, pre-releases included: `>= 7.0`
+  also removes `7.1.0-beta1`. `7.0.0-rc1` sorts before `7.0.0`, so it stays; write
+  `>= 7.0.0-0` to remove it too.
+- Excludes win over includes. Several includes for one provider add up: a version any
+  of them admits is admitted.
+
+Constraints follow OpenTofu's syntax and rules exactly. Pulp refuses a constraint that
+`tofu init` would refuse, with OpenTofu's error. To pin the versions a lock file
+records, copy each `version` from `.terraform.lock.hcl` into an include, for example
+`registry.opentofu.org/hashicorp/aws 6.21.0`.
+
+The filters apply to everything the remote fetches: `index.json` lists only the admitted
+versions, other versions return 404, and a sync refuses them. When every version of a
+provider is filtered out, `index.json` lists none, and `tofu init` reports that no
+release matches its constraints. A lock file that pins a filtered version fails with
+"the previously-selected version is no longer available".
+
+Providers already in the repository stay served whatever the filters say. To drop them,
+sync with `mirror`, or serve only what a sync selected through a distribution without
+a remote.
 
 ## Create a repository and a distribution
 

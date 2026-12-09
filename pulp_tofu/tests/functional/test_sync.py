@@ -4,6 +4,8 @@ from typing import Any
 
 import pytest
 
+from pulpcore.tests.functional.utils import PulpTaskError
+
 from .conftest import Mirror
 from .fake_registry import NAMESPACE
 
@@ -47,6 +49,18 @@ def test_immediate_sync_downloads_selected_platforms_and_hashes_them(
     assert all(p.artifact is not None and p.h1.startswith("h1:") for p in packages)
     hashes = mirror.json("1.1.0.json")["archives"]["linux_amd64"]["hashes"]
     assert packages[0].h1 in hashes or packages[1].h1 in hashes
+
+
+def test_sync_selects_only_versions_the_remote_admits(
+    mirror: Mirror, tofu_sync: Callable[..., Any]
+) -> None:
+    mirror.update_remote(includes=[f"*/{NAMESPACE}/{mirror.provider_type} ~> 1.0.0"])
+    tofu_sync(mirror.repository, mirror.remote, _selection(mirror))
+    assert {p.version for p in mirror.packages()} == {"1.0.0"}
+
+    with pytest.raises(PulpTaskError) as error:
+        tofu_sync(mirror.repository, mirror.remote, _selection(mirror, versions=["1.1.0"]))
+    assert "excluded by the remote's filters" in error.value.task.error["description"]
 
 
 def test_synced_repository_serves_without_upstream_metadata(

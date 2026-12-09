@@ -1,8 +1,12 @@
 import hashlib
 import io
 import time
+from collections.abc import Callable
+from typing import Any
 
 import pytest
+
+from pulpcore.client.pulp_tofu.exceptions import ApiException
 
 from pulp_tofu.app.hashes import h1_hash
 
@@ -86,6 +90,35 @@ def test_excluded_provider_never_reaches_upstream(mirror: Mirror) -> None:
     assert mirror.get("index.json").status == 404
     assert mirror.get("1.0.0.json").status == 404
     assert mirror.registry.state.requests == []
+
+
+def test_version_constraints_limit_what_is_listed_and_fetched(mirror: Mirror) -> None:
+    provider = f"*/{NAMESPACE}/{mirror.provider_type}"
+    mirror.update_remote(includes=[f"{provider} ~> 1.1.0"])
+    name, _ = _archive(mirror, "1.0.0")
+
+    assert mirror.json("index.json") == {"versions": {"1.1.0": {}}}
+    assert mirror.get("1.0.0.json").status == 404
+    assert mirror.get(f"1.0.0/{name}").status == 404
+    assert mirror.registry.state.hits("/1.0.0/") == 0
+    assert mirror.json("1.1.0.json")["archives"]
+
+    mirror.update_remote(includes=[provider], excludes=[f"{provider} >= 1.1"])
+    assert mirror.json("index.json") == {"versions": {"1.0.0": {}}}
+
+    mirror.update_remote(includes=[f"{provider} >= 2"], excludes=[])
+    assert mirror.json("index.json") == {"versions": {}}
+
+
+def test_constraints_opentofu_refuses_are_refused(
+    tofu_remote_factory: Callable[..., Any],
+) -> None:
+    with pytest.raises(ApiException) as error:
+        tofu_remote_factory(
+            url="https://registry.example/", includes=["registry.example/hashicorp/aws ~> v6"]
+        )
+    assert error.value.status == 400
+    assert "prefix should not be used when specifying versions" in str(error.value.body)
 
 
 def test_signature_from_another_key_is_refused(mirror: Mirror) -> None:

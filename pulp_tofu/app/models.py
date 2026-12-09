@@ -27,6 +27,7 @@ from pulpcore.plugin.util import get_domain, get_domain_pk
 
 from .hashes import Sha256Hex, parse_sha256
 from .protocol import Platform, PlatformKey, ProviderAddress, registry_host
+from .provider_filter import ProviderFilter
 from .signing import Fingerprint, SignatureError, parse_fingerprint, verify_sha256sums
 
 type Policy = Literal["immediate", "on_demand", "streamed"]
@@ -257,14 +258,9 @@ class TofuRemote(Remote, AutoAddObjPermsMixin):
         return frozenset(f for s in _strings(self.signing_keys) if (f := parse_fingerprint(s)))
 
     @property
-    def include_patterns(self) -> tuple[str, ...]:
-        """``includes``, keeping only string elements."""
-        return _strings(self.includes)
-
-    @property
-    def exclude_patterns(self) -> tuple[str, ...]:
-        """``excludes``, keeping only string elements."""
-        return _strings(self.excludes)
+    def provider_filter(self) -> ProviderFilter:
+        """``includes`` and ``excludes``, keeping only string elements."""
+        return ProviderFilter.from_entries(_strings(self.includes), _strings(self.excludes))
 
     @property
     def download_policy(self) -> Policy:

@@ -8,7 +8,6 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from typing import NewType, NotRequired, Self, TypedDict, override
 
 from yarl import URL
@@ -161,19 +160,6 @@ def protocols_supported(protocols: Sequence[str]) -> bool:
     if not protocols:
         return True
     return any(p.partition(".")[0] in SUPPORTED_PROTOCOL_MAJORS for p in protocols)
-
-
-def address_allowed(
-    address: ProviderAddress, includes: Sequence[str], excludes: Sequence[str]
-) -> bool:
-    """Apply case-sensitive ``hostname/namespace/type`` glob filters.
-
-    An empty ``includes`` admits every provider; ``excludes`` wins over ``includes``.
-    """
-    name = str(address)
-    if includes and not any(fnmatchcase(name, pattern) for pattern in includes):
-        return False
-    return not any(fnmatchcase(name, pattern) for pattern in excludes)
 
 
 class ArchiveEntry(TypedDict):
