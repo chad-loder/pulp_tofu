@@ -82,10 +82,10 @@ def _strings(value: object) -> tuple[str, ...]:
 
 
 class ProviderVersion(Content):
-    """The signed checksums for one version of a provider.
+    """The checksums for one version of a provider, and their signature if any.
 
-    ``shasums`` verified against ``shasums_signature`` when the version was first fetched;
-    ``archives`` maps ``os_arch`` to the archive that ``shasums`` lists for it.
+    ``shasums`` verified against ``shasums_signature`` when the version was fetched or
+    published. An unsigned version has an empty ``signing_key``. ``archives`` maps ``os_arch`` to the archive that ``shasums`` lists for it.
     """
 
     TYPE = "provider_version"
@@ -495,7 +495,8 @@ class TofuNamespace(BaseModel, AutoAddObjPermsMixin):
     content published to this Pulp, whose origin is ``TOFU_REGISTRY_HOSTNAME``. A
     ``private`` namespace answers only callers with ``view_tofunamespace`` on it.
     Releases published to the namespace must be signed by a key in ``keyring``, unless
-    they arrive unsigned and ``signing_service`` signs them.
+    they arrive unsigned and ``signing_service`` signs them. Without ``require_signatures``,
+    a release that is neither is stored unsigned, and only the network mirror serves it.
     """
 
     name = models.TextField()
@@ -512,6 +513,7 @@ class TofuNamespace(BaseModel, AutoAddObjPermsMixin):
     )
     content_hostname = models.TextField(blank=True, default="")
     private = models.BooleanField(default=False)
+    require_signatures = models.BooleanField(default=True)
 
     def armored_keys(self) -> list[str]:
         """The ASCII-armored public keys in the keyring's latest version."""

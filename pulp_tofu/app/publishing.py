@@ -44,8 +44,9 @@ class ReleaseError(ValueError):
 class ReleaseFiles:
     """The filenames of one release, sorted by role.
 
-    Without ``signature`` the namespace's signing service signs the release; without
-    ``shasums`` too, Pulp writes them from the archives first.
+    Without ``signature`` the namespace's signing service signs the release, or the
+    release stays unsigned; without ``shasums`` too, Pulp writes them from the archives
+    first.
     """
 
     provider_type: str

@@ -105,6 +105,7 @@ class _RegistryView(APIView):
 
     @staticmethod
     def _versions(served: "_Served", provider_type: str) -> "QuerySet[ProviderVersion]":
+        """The versions the registry serves: only signed ones, as OpenTofu requires."""
         _, repository_version = served.distribution.served_repository()
         if repository_version is None:
             return ProviderVersion.objects.none()
@@ -114,7 +115,7 @@ class _RegistryView(APIView):
             hostname=hostname,
             namespace=served.namespace.name,
             provider_type=provider_type.lower(),
-        )
+        ).exclude(signing_key="")
 
     @staticmethod
     def _modules(served: "_Served", name: str, system: str) -> "QuerySet[ModuleVersion]":
@@ -225,8 +226,7 @@ class ProviderDownloadView(_RegistryView):
         if isinstance(found, Response):
             return found
         provider_version = self._versions(found, provider_type).filter(version=version).first()
-        if provider_version is None or not provider_version.signing_key:
-            # A registry other than registry.opentofu.org must list a signing key.
+        if provider_version is None:
             return _errors(404, "Not Found")
         records = provider_version.archive_records()
         key = Platform(os=os, arch=arch).key

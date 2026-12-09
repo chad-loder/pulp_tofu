@@ -49,6 +49,7 @@ To serve `pulp.example/hashicorp/...` from the distribution `tofu`:
 | `distribution` | The tofu distribution to serve. The registry reads its latest repository version. |
 | `content_hostname` | The registry the content came from. When empty, the namespace serves content published to this Pulp, whose origin is `TOFU_REGISTRY_HOSTNAME`. |
 | `private` | When `true`, the namespace answers only users with `tofu.view_tofunamespace` on it. |
+| `require_signatures` | When `false`, the namespace accepts unsigned releases, which only the network mirror serves. Default `true`. See [Publish Providers](site:pulp_tofu/docs/user/guides/publish/#publish-without-a-signature). |
 
 `content_hostname` serves mirrored or synced content under Pulp's own hostname. With
 the namespace above, `pulp.example/hashicorp/random` serves the repository's releases of
