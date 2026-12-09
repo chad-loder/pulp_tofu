@@ -371,7 +371,11 @@ class TofuNamespaceViewSet(
         serializer.is_valid(raise_exception=True)
         upload = serializer.uploaded_release()
         release = upload.files
-        if upload.signature is None and namespace.signing_service is None:
+        if (
+            upload.signature is None
+            and namespace.signing_service is None
+            and namespace.require_signatures
+        ):
             raise ValidationError(
                 _("The release is unsigned and the namespace has no signing service.")
             )

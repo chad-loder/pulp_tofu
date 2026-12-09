@@ -21,7 +21,7 @@ from pulp_tofu.app.models import (
 )
 from pulp_tofu.app.protocol import Platform, PlatformKey
 from pulp_tofu.app.publishing import ReleaseError, check_module_archive, manifest_protocols
-from pulp_tofu.app.signing import parse_sha256sums, verify_sha256sums
+from pulp_tofu.app.signing import Signer, parse_sha256sums, verify_sha256sums
 
 
 class ReleaseConflictError(ReleaseError):
@@ -46,7 +46,10 @@ def publish_release(**args: Unpack[PublishKwargs]) -> None:
     """Verify a release and add it to the repository.
 
     A signed release must verify against the namespace's keyring. An unsigned one is
-    signed by the namespace's signing service, and must verify against its key.
+    signed by the namespace's signing service, and must verify against its key. Without
+    a signing service, an unsigned release is stored unsigned if the namespace does not
+    require signatures. Publishing a signed release with the same checksums later adds
+    the signature.
     ``archives`` maps each platform key to the pk of the archive's artifact, created
     when the upload was received.
 
@@ -58,13 +61,12 @@ def publish_release(**args: Unpack[PublishKwargs]) -> None:
     namespace, repository = _target(args["namespace_pk"])
     shasums = base64.b64decode(args["shasums"])
     manifest = base64.b64decode(args["manifest"]) if args["manifest"] else None
+    signature = b""
+    signer: Signer | None = None
     if args["signature"] is not None:
         signature = base64.b64decode(args["signature"])
-        keys = namespace.armored_keys()
-    else:
-        service = namespace.signing_service
-        if service is None:
-            raise ReleaseError(f"namespace {namespace.name} has no signing service")
+        signer = verify_sha256sums(shasums, signature, namespace.armored_keys())
+    elif (service := namespace.signing_service) is not None:
         # The task's working directory, which the worker removes when the task ends.
         sums_file = Path.cwd() / "SHA256SUMS"
         sums_file.write_bytes(shasums)
@@ -72,8 +74,9 @@ def publish_release(**args: Unpack[PublishKwargs]) -> None:
             signature = service.sign_sums(sums_file, Path.cwd())
         except RuntimeError as exc:
             raise ReleaseError(f"the signing service failed: {exc}") from exc
-        keys = [service.public_key]
-    signer = verify_sha256sums(shasums, signature, keys)
+        signer = verify_sha256sums(shasums, signature, [service.public_key])
+    elif namespace.require_signatures:
+        raise ReleaseError(f"namespace {namespace.name} has no signing service")
     protocols = manifest_protocols(manifest)
     sums = parse_sha256sums(shasums)
 
@@ -112,14 +115,23 @@ def publish_release(**args: Unpack[PublishKwargs]) -> None:
                 "protocols": list(protocols),
                 "shasums": shasums,
                 "shasums_signature": signature,
-                "signing_key_fingerprint": signer.fingerprint,
-                "signing_key": signer.public_key,
+                "signing_key_fingerprint": signer.fingerprint if signer else "",
+                "signing_key": signer.public_key if signer else "",
                 "archives": records,
             },
         )
         if not created and bytes(provider_version.shasums) != shasums:
             raise ReleaseConflictError(
                 f"{namespace.name}/{provider_type} {version} is already published"
+            )
+        if not created and signer is not None and not provider_version.signing_key:
+            # Content is otherwise immutable. The signature covers the stored checksums,
+            # so adding it changes no archive or hash that any repository version serves.
+            provider_version.shasums_signature = signature
+            provider_version.signing_key_fingerprint = signer.fingerprint
+            provider_version.signing_key = signer.public_key
+            provider_version.save(
+                update_fields=["shasums_signature", "signing_key_fingerprint", "signing_key"]
             )
         packages = [
             _package(provider_version, platform, records[platform.key], artifact)

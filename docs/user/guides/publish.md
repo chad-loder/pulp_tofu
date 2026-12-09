@@ -1,8 +1,8 @@
 # Publish Providers
 
 A namespace accepts releases signed by a key in its keyring. Before Pulp serves a
-release, it verifies the signature and every archive. Once published, a version never
-changes.
+release, it verifies the signature and every archive. Once published, a version's
+archives and checksums never change.
 
 ## Set up a namespace
 
@@ -149,6 +149,33 @@ provider_installation {
 State files and lock files keep working, with no `tofu state replace-provider`. One Pulp
 publishes under one hostname, and turning the registry on later makes Pulp answer for
 that hostname.
+
+## Publish without a signature
+
+OpenTofu checks signatures only for providers it installs through a registry. Through a
+network mirror, it checks the hashes the mirror lists and the lock file. For providers
+served only through the mirror, a namespace can accept unsigned releases:
+
+=== "pulp-cli"
+
+    ```bash
+    pulp tofu namespace update --name acme --no-require-signatures
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -u admin -X PATCH --json '{"require_signatures": false}' "$PULP<namespace pulp_href>"
+    ```
+
+Pulp still checks every archive against `SHA256SUMS`, and generates `SHA256SUMS` if the
+release has none. A namespace with a signing service still signs every unsigned
+release.
+
+The registry leaves unsigned versions out, because OpenTofu refuses a provider from a
+registry without a signing key. To serve a version through the registry later, publish
+the same release again with a signature. Pulp adds the signature, and the archives and
+hashes stay the same, so lock files keep working.
 
 ## Troubleshooting
 

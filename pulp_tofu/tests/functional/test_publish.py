@@ -277,6 +277,34 @@ def test_release_published_from_uploaded_artifacts(
     assert fetch(f"{base}/versions").status == 200
 
 
+def test_unsigned_release_is_served_by_the_mirror_until_signed(
+    publisher: Publisher,
+    release: Release,
+    provider_type: str,
+    tofu_bindings: Any,
+    pulp_settings: Any,
+) -> None:
+    tofu_bindings.PulpTofuNamespacesApi.partial_update(
+        publisher.namespace.pulp_href, {"require_signatures": False}
+    )
+    signed = release_files(provider_type, "1.0.0", release)
+    publisher.publish([f for f in signed if not f[0].endswith(".sig")])
+
+    mirror = (
+        f"{URL(publisher.distribution.base_url).path}{pulp_settings.TOFU_REGISTRY_HOSTNAME}/"
+        f"{publisher.namespace.name}/{provider_type}"
+    )
+    assert json.loads(fetch(f"{mirror}/index.json").body) == {"versions": {"1.0.0": {}}}
+    base = f"{publisher.providers}/{publisher.namespace.name}/{provider_type}"
+    assert fetch(f"{base}/versions").status == 404
+    assert fetch(f"{base}/1.0.0/download/linux/amd64").status == 404
+
+    publisher.publish(signed)
+    assert fetch(f"{base}/versions").status == 200
+    document = json.loads(fetch(f"{base}/1.0.0/download/linux/amd64").body)
+    assert fetch(URL(document["shasums_signature_url"]).path).body == release.signature
+
+
 def test_unsigned_release_without_a_signing_service_is_refused(
     publisher: Publisher, release: Release
 ) -> None:

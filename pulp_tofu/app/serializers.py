@@ -463,6 +463,14 @@ class TofuNamespaceSerializer(platform.ModelSerializer):
         queryset=models.TofuSigningService.objects.all(),
         help_text=_("A tofu signing service that signs releases published without a signature."),
     )
+    require_signatures = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text=_(
+            "Refuse a release that arrives unsigned when there is no signing service. When "
+            "false, such a release is stored unsigned and served only by the network mirror."
+        ),
+    )
 
     def validate_name(self, name: str) -> str:
         """Accept only namespaces OpenTofu accepts in a source address."""
@@ -513,6 +521,7 @@ class TofuNamespaceSerializer(platform.ModelSerializer):
             "private",
             "keyring",
             "signing_service",
+            "require_signatures",
         )
         model = models.TofuNamespace
 
