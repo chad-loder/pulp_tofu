@@ -69,8 +69,10 @@ registry for metadata. The sync's remote policy decides where archives come from
 
 - `immediate`: Pulp already stores every archive, so the distribution works offline.
 - `on_demand` or `streamed`: the first request for an archive downloads it from the
-  URL the sync recorded, through the sync's remote. Archives for platforms the sync
-  skipped return 404.
+  URL the sync recorded, using the sync's remote or another remote that offered the
+  same archive, and checks it against the signed digest. If the sync's remote is
+  deleted, archives Pulp hasn't stored return 404. Archives for platforms the sync
+  skipped return 404, even when another distribution has stored them.
 
 Sync again to admit new versions. Each sync adds to the repository unless it runs with
 `mirror`.

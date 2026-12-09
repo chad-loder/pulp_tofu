@@ -162,6 +162,11 @@ class TofuMirror(Handler):
         package = await self._package(provider_version, platform, record)
         relative_path = package.relative_path
         headers = self.response_headers(relative_path, source.distribution)
+        remote = source.upstream
+        # Without a remote, only what the repository version holds is served; packages
+        # are shared across the domain, so another distribution may have stored this one.
+        if remote is None and not await _held(source, package):
+            raise PathNotResolved(request.path)
 
         stored = await _stored_archive(package)
         if stored is not None:
@@ -169,9 +174,8 @@ class TofuMirror(Handler):
                 await source.repository.async_pull_through_add_content(stored)
             return await self._serve_content_artifact(stored, headers, request)
 
-        remote = source.upstream
         if remote is None:
-            return await self._deferred(request, headers, source, package)
+            return await self._deferred(request, headers, package)
         if remote.download_policy == "streamed":
             # Nothing is stored for waiters to share, so each request streams its own copy.
             return await self._pull(request, headers, remote, source, package, platform, record)
@@ -209,17 +213,12 @@ class TofuMirror(Handler):
         self,
         request: web.Request,
         headers: "Mapping[str, str]",
-        source: _Source,
         package: ProviderPackage,
     ) -> web.StreamResponse:
-        """Download an archive the repository holds but a sync deferred, from its sync's remote.
+        """Download an archive a sync deferred, through a remote that offered it.
 
-        Only packages in the served repository version qualify, so a distribution
-        without a remote fetches nothing a sync did not admit.
+        Callers pass only packages in the served repository version.
         """
-        version = source.repository_version
-        if version is None or not await version.content.filter(pk=package.pk).aexists():
-            raise PathNotResolved(request.path)
         content_artifact = await ContentArtifact.objects.aget(
             content=package, relative_path=package.relative_path
         )
@@ -486,6 +485,12 @@ def _in_background(work: "Coroutine[object, object, object]", what: str) -> None
             log.warning("Background %s failed: %s", what, exc if known else describe_error(exc))
 
     task.add_done_callback(finished)
+
+
+async def _held(source: _Source, package: ProviderPackage) -> bool:
+    """Whether the served repository version holds ``package``."""
+    version = source.repository_version
+    return version is not None and await version.content.filter(pk=package.pk).aexists()
 
 
 async def _stored_archive(package: ProviderPackage | ModuleVersion) -> ContentArtifact | None:

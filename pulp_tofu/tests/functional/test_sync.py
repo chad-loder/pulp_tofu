@@ -84,3 +84,8 @@ def test_distribution_without_remote_downloads_only_what_an_on_demand_sync_admit
     assert mirror.registry.state.hits(".zip") == 1
     stored = [(p.os, p.arch) for p in strict.packages() if p.artifact is not None]
     assert stored == [("linux", "amd64")]
+
+    # Stored through another distribution, a skipped platform stays unserved.
+    skipped = f"1.1.0/{release.filename('darwin', 'arm64')}"
+    assert mirror.get(skipped).status == 200
+    assert strict.get(skipped).status == 404
