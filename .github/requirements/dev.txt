@@ -1952,9 +1952,9 @@ pygtrie==2.6.2 \
     --hash=sha256:51dcc50ecb8291238e261b4e9f8ecca7313b763da258dd320d208ca2bc86b5f4 \
     --hash=sha256:879264597743ef52bf80f2dff085364088c0848ae22544db95dad2bf52e06471
     # via pulpcore
-pyhaul==1.1.0 \
-    --hash=sha256:0da527b37fe09b286885cd24f6ddd24a1e4f3b041b508c3121ea337c75ee7246 \
-    --hash=sha256:767e9337306697d90b1e15d567f767e0b0d0e426db7188044b535500ac389c63
+pyhaul==1.1.1 \
+    --hash=sha256:344fb5658301acf8ede37dc4ccae4422b64a14a71920c9a5de79f951967e983d \
+    --hash=sha256:53d91fdd081be4d186c3dd7e34db38d8d2c19730a2df601e281bbb2a56a5aa1d
     # via pulp-tofu (pyproject.toml)
 pyopenssl==26.4.0 \
     --hash=sha256:28dfcce0162b9211413e26dfbfdf1d24317fbeba18fc93c12400a1856b2a0bc7 \
