@@ -35,6 +35,10 @@ To fetch the two newest releases of `hashicorp/aws` and version 3.7.2 of
 | `platforms` (`--platform`) | The `os_arch` platforms to fetch archives for. When empty, the sync fetches all. |
 | `mirror` (`--mirror`) | When `true`, the sync removes every provider it did not select from the repository. |
 
+The remote's [`includes` and `excludes`](site:pulp_tofu/docs/user/guides/mirror/#limit-what-the-remote-fetches)
+apply: `latest` counts only the releases they admit, and naming a provider or version
+they exclude fails the sync.
+
 The sync verifies the `SHA256SUMS` signature of every version it selects. The remote's
 policy decides when the archives download:
 

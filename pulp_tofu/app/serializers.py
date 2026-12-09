@@ -18,6 +18,7 @@ from pulpcore.plugin.util import get_domain
 
 from . import models
 from .authentication import IssuedToken, issue_token
+from .constraints import ConstraintError
 from .narrowing import is_dict, is_list
 from .permissions import has_any_level_perm
 from .protocol import (
@@ -27,6 +28,7 @@ from .protocol import (
     is_provider_part,
     normalize_hostname,
 )
+from .provider_filter import parse_entry
 from .publishing import MAX_SMALL_FILE_BYTES, ReleaseError, ReleaseFiles, parse_release
 from .signing import parse_fingerprint
 from .versions import is_release_version
@@ -213,14 +215,20 @@ class TofuRemoteSerializer(platform.RemoteSerializer):
         required=False,
         default=list,
         help_text=_(
-            "hostname/namespace/type glob patterns the remote may fetch; empty admits all."
+            "Providers the remote may fetch: hostname/namespace/type glob patterns, each "
+            "optionally followed by OpenTofu version constraints, e.g. "
+            "'registry.opentofu.org/hashicorp/aws ~> 6.0'. Empty admits all."
         ),
     )
     excludes = serializers.ListField(
         child=serializers.CharField(max_length=255),
         required=False,
         default=list,
-        help_text=_("hostname/namespace/type glob patterns the remote must not fetch."),
+        help_text=_(
+            "Providers the remote must not fetch: hostname/namespace/type glob patterns. "
+            "Constraints after a pattern exclude only the versions in their range, "
+            "pre-releases included."
+        ),
     )
     metadata_ttl = serializers.IntegerField(
         min_value=0,
@@ -246,6 +254,14 @@ class TofuRemoteSerializer(platform.RemoteSerializer):
             "other key, including unsigned providers."
         ),
     )
+
+    def validate_includes(self, value: list[str]) -> list[str]:
+        """Refuse constraints OpenTofu would refuse, with OpenTofu's reason."""
+        return _filter_entries("includes", value)
+
+    def validate_excludes(self, value: list[str]) -> list[str]:
+        """Refuse constraints OpenTofu would refuse, with OpenTofu's reason."""
+        return _filter_entries("excludes", value)
 
     def validate_signing_keys(self, value: list[str]) -> list[str]:
         """Normalize fingerprints to lowercase hex without spaces."""
@@ -709,3 +725,17 @@ def _release_files(attrs: Mapping[str, object]) -> dict[str, UploadedFile | Arti
                 raise serializers.ValidationError({"artifacts": _("Unknown artifact.")})
             by_name[str(name)] = artifact
     return by_name
+
+
+def _filter_entries(field: str, entries: list[str]) -> list[str]:
+    """``entries`` stripped, once each parses as a glob with optional constraints."""
+    cleaned: list[str] = []
+    for entry in entries:
+        try:
+            parse_entry(entry)
+        except ConstraintError as exc:
+            raise serializers.ValidationError(
+                _("{} entry {!r} is invalid: {}").format(field, entry, exc)
+            ) from None
+        cleaned.append(entry.strip())
+    return cleaned

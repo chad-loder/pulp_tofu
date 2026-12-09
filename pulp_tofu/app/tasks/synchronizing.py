@@ -46,7 +46,6 @@ from pulp_tofu.app.protocol import (
     Platform,
     PlatformKey,
     ProviderAddress,
-    address_allowed,
     protocols_supported,
 )
 from pulp_tofu.app.registry import RegistryClient, UpstreamError, UpstreamVersion
@@ -271,20 +270,31 @@ class RegistryStage(Stage):
 
     async def _select(self, client: RegistryClient) -> AsyncGenerator[_Selected]:
         remote = self._remote
+        provider_filter = remote.provider_filter
         for wanted in self._providers:
             address = ProviderAddress(
                 hostname=remote.hostname, namespace=wanted["namespace"], type=wanted["type"]
             )
-            if not address_allowed(address, remote.include_patterns, remote.exclude_patterns):
+            if not provider_filter.admits(address):
                 raise SyncError(f"{address} is excluded by the remote's filters")
+            refused = [
+                v for v in wanted["versions"] if not provider_filter.admits_version(address, v)
+            ]
+            if refused:
+                raise SyncError(f"{address} {', '.join(refused)} excluded by the remote's filters")
             try:
                 listing = await client.versions(address)
             except UpstreamError as exc:
                 raise SyncError(f"{address}: {exc}") from exc
-            available = {v.version: v for v in listing if protocols_supported(v.protocols)}
+            available = {
+                v.version: v
+                for v in listing
+                if protocols_supported(v.protocols)
+                and provider_filter.admits_version(address, v.version)
+            }
             versions = wanted["versions"] or latest_releases(list(available), wanted["latest"])
             if not versions:
-                raise SyncError(f"{address} has no installable release")
+                raise SyncError(f"{address} has no installable release the remote's filters admit")
             missing = [v for v in versions if v not in available]
             if missing:
                 raise SyncError(f"{address} has no installable version {', '.join(missing)}")

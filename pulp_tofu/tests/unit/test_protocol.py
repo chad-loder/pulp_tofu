@@ -3,7 +3,6 @@ import pytest
 from pulp_tofu.app.protocol import (
     Platform,
     ProviderAddress,
-    address_allowed,
     describe_error,
     display_url,
     is_provider_part,
@@ -76,20 +75,6 @@ def test_described_errors_leave_out_connection_keys_and_urls() -> None:
 )
 def test_protocols_supported(protocols: tuple[str, ...], supported: bool) -> None:
     assert protocols_supported(protocols) is supported
-
-
-@pytest.mark.parametrize(
-    ("includes", "excludes", "allowed"),
-    [
-        ([], [], True),
-        (["registry.opentofu.org/hashicorp/*"], [], True),
-        (["registry.opentofu.org/other/*"], [], False),
-        ([], ["*/hashicorp/aws"], False),
-        (["registry.opentofu.org/*/*"], ["*/*/aws"], False),
-    ],
-)
-def test_address_allowed(includes: list[str], excludes: list[str], allowed: bool) -> None:
-    assert address_allowed(AWS, includes, excludes) is allowed
 
 
 @pytest.mark.parametrize("key", ["linux", "linux_", "_amd64", "linux_x86_64", "Linux_amd64"])
