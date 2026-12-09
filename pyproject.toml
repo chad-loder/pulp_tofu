@@ -43,7 +43,7 @@ dependencies = [
   "djangorestframework>=3.14.0,<3.19",
   "pysequoia>=0.1.36,<0.2",
   "yarl>=1.12.0,<1.26",
-  "pyhaul>=1.1.0,<2",  # ETag and Content-Range parsing for resumed downloads.
+  "pyhaul>=1.1.1,<2",  # ETag and Content-Range parsing for resumed downloads.
   "semantic_version>=2.9,<2.11",  # Same bounds as pulp_ansible.
 ]
 
@@ -79,8 +79,8 @@ test = [
 default-groups = ["lint", "test"]
 exclude-newer = "168h"
 # The plugin must work with each pulpcore release as soon as users can install it.
-# pyhaul's date admits 1.1.0 and nothing newer; remove it once 1.1.0 is a week old.
-exclude-newer-package = { pulpcore = false, pulpcore-client = false, pyhaul = "2026-12-08T22:30:00Z" }
+# pyhaul's date admits 1.1.1 and nothing newer; remove it once 1.1.1 is a week old.
+exclude-newer-package = { pulpcore = false, pulpcore-client = false, pyhaul = "2026-12-09T04:10:00Z" }
 
 [tool.mypy]
 python_version = "3.12"
