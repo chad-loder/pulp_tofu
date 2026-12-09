@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -61,3 +62,30 @@ def test_synced_repository_serves_without_upstream_metadata(
     name = release.filename("linux", "amd64")
     response = mirror.get(f"1.1.0/{name}")
     assert (response.status, response.body == release.archives[name]) == (200, True)
+
+
+def test_distribution_without_remote_downloads_only_what_an_on_demand_sync_admitted(
+    mirror: Mirror,
+    tofu_sync: Callable[..., Any],
+    tofu_distribution_factory: Callable[..., Any],
+) -> None:
+    tofu_sync(mirror.repository, mirror.remote, _selection(mirror), platforms=["linux_amd64"])
+    strict = replace(mirror, distribution=tofu_distribution_factory(repository=mirror.repository))
+    release = mirror.registry.release(mirror.provider_type, "1.1.0")
+    assert release is not None
+    name = release.filename("linux", "amd64")
+
+    assert strict.json("index.json")["versions"].keys() == {"1.1.0"}
+    assert strict.get("1.0.0.json").status == 404
+    assert strict.get(f"1.1.0/{release.filename('darwin', 'arm64')}").status == 404
+    for _ in range(2):
+        response = strict.get(f"1.1.0/{name}")
+        assert (response.status, response.body == release.archives[name]) == (200, True)
+    assert mirror.registry.state.hits(".zip") == 1
+    stored = [(p.os, p.arch) for p in strict.packages() if p.artifact is not None]
+    assert stored == [("linux", "amd64")]
+
+    # Stored through another distribution, a skipped platform stays unserved.
+    skipped = f"1.1.0/{release.filename('darwin', 'arm64')}"
+    assert mirror.get(skipped).status == 200
+    assert strict.get(skipped).status == 404
