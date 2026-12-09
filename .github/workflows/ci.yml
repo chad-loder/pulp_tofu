@@ -32,7 +32,9 @@ jobs:
       - name: "Install check tools"
         run: "uv pip install --no-build --require-hashes -r .github/requirements/ci.txt"
       - name: "zizmor"
-        run: "zizmor --offline --persona pedantic .github"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: "zizmor --persona pedantic .github"
       - name: "actionlint"
         run: |
           docker run --rm --network none -v "$PWD:/repo:ro" -w /repo \
