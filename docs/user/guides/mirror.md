@@ -80,7 +80,7 @@ The remote and the repository are both optional:
 - With a remote and no repository, the distribution still serves, but the providers it
   pulls belong to no repository version.
 - With a repository and no remote, the distribution serves only the repository's
-  providers.
+  providers. See [Serve only synced providers](site:pulp_tofu/docs/user/guides/sync/#serve-only-synced-providers).
 
 The distribution's `base_url` is the mirror URL, for example
 `https://pulp.example/pulp/tofu/tofu/`.

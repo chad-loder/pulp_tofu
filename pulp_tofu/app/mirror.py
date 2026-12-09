@@ -171,7 +171,7 @@ class TofuMirror(Handler):
 
         remote = source.upstream
         if remote is None:
-            raise PathNotResolved(request.path)
+            return await self._deferred(request, headers, source, package)
         if remote.download_policy == "streamed":
             # Nothing is stored for waiters to share, so each request streams its own copy.
             return await self._pull(request, headers, remote, source, package, platform, record)
@@ -203,6 +203,35 @@ class TofuMirror(Handler):
             save_artifact=remote.download_policy != "streamed",
             repository=source.repository,
         )
+        return response
+
+    async def _deferred(
+        self,
+        request: web.Request,
+        headers: "Mapping[str, str]",
+        source: _Source,
+        package: ProviderPackage,
+    ) -> web.StreamResponse:
+        """Download an archive the repository holds but a sync deferred, from its sync's remote.
+
+        Only packages in the served repository version qualify, so a distribution
+        without a remote fetches nothing a sync did not admit.
+        """
+        version = source.repository_version
+        if version is None or not await version.content.filter(pk=package.pk).aexists():
+            raise PathNotResolved(request.path)
+        content_artifact = await ContentArtifact.objects.aget(
+            content=package, relative_path=package.relative_path
+        )
+        async with _archive_lock(package.pk):
+            stored = await _stored_archive(package)
+            if stored is not None:
+                return await self._serve_content_artifact(stored, headers, request)
+            response: web.StreamResponse = await self._stream_content_artifact(
+                request, web.StreamResponse(headers=headers), content_artifact
+            )
+        if await _stored_archive(package) is not None:
+            await adispatch(record_h1, kwargs={"package_pk": str(package.pk)})
         return response
 
     async def module(self, request: web.Request) -> web.StreamResponse:
