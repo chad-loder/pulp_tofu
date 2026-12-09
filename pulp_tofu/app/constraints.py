@@ -162,8 +162,18 @@ class Constraints:
         return any(s.op is _Op.EQUAL and s.boundary == version for s in self.selections)
 
     def covers(self, version: Version) -> bool:
-        """Whether ``version`` lies in the constraints' range, pre-releases included."""
-        return version != _UNSPECIFIED and all(s.admits(version) for s in self.selections)
+        """Whether ``version`` lies in the constraints' range, pre-releases included.
+
+        0.0.0 never does, as in OpenTofu.
+        """
+        return version != _UNSPECIFIED and self.spans(version)
+
+    def spans(self, version: Version) -> bool:
+        """Whether ``version`` lies in the constraints' range, 0.0.0 and pre-releases included.
+
+        Excludes use this, so that they fail closed.
+        """
+        return all(s.admits(version) for s in self.selections)
 
 
 @dataclass(slots=True)

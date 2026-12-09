@@ -25,6 +25,7 @@ from .protocol import ProviderAddress
 log = logging.getLogger(__name__)
 
 _SEPARATOR = re.compile(r"[\t\n\v\f\r ]+")
+_CONSTRAINT_CHARACTERS = frozenset("<>=~,")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +47,13 @@ def parse_entry(text: str) -> FilterEntry:
     pattern, *rest = _SEPARATOR.split(text.strip(), maxsplit=1)
     if not pattern:
         raise ConstraintError("An entry needs a hostname/namespace/type pattern.")
+    # Otherwise "aws>=6.0", or a non-breaking space before the constraints, would leave
+    # a pattern that matches nothing: an exclude that silently removes nothing.
+    if any(c.isspace() or c in _CONSTRAINT_CHARACTERS for c in pattern):
+        raise ConstraintError(
+            f"The pattern {pattern!r} contains a space or an operator; separate the "
+            "version constraints from the pattern with an ASCII space."
+        )
     return FilterEntry(pattern=pattern, constraints=parse_constraints(rest[0]) if rest else None)
 
 
@@ -77,9 +85,9 @@ class ProviderFilter:
                 parsed_excludes.append(parse_entry(text))
             except ConstraintError as exc:
                 log.warning("Excluding every version for %r: %s", text, exc)
-                pattern = text.strip().split(maxsplit=1)
+                pattern = _SEPARATOR.split(text.strip(), maxsplit=1)[0]
                 if pattern:
-                    parsed_excludes.append(FilterEntry(pattern=pattern[0], constraints=None))
+                    parsed_excludes.append(FilterEntry(pattern=pattern, constraints=None))
         return cls(
             includes=tuple(parsed_includes),
             excludes=tuple(parsed_excludes),
@@ -108,4 +116,4 @@ class ProviderFilter:
             return False
         if self.restricted and not any(c is None or c.allows(parsed) for c in includes):
             return False
-        return not any(c is not None and c.covers(parsed) for c in excludes)
+        return not any(c is not None and c.spans(parsed) for c in excludes)

@@ -91,7 +91,23 @@ def test_entries_split_at_the_first_whitespace(
     assert (entry.constraints.text if entry.constraints else None) == constraints
 
 
-@pytest.mark.parametrize("text", ["", "   ", "*/*/aws ~> v6", "*/*/aws >= 1.0 < 2"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "   ",
+        "*/*/aws ~> v6",
+        "*/*/aws >= 1.0 < 2",
+        "*/*/aws>=6.3.0",
+        "*/*/aws=6.3.0",
+        "*/*/aws >= 6.3.0",
+    ],
+)
 def test_entries_with_invalid_constraints_are_refused(text: str) -> None:
     with pytest.raises(ConstraintError):
         parse_entry(text)
+
+
+def test_excludes_cover_0_0_0_though_includes_never_admit_it() -> None:
+    assert not ProviderFilter.from_entries([], ["*/*/aws >= 0"]).admits_version(AWS, "0.0.0")
+    assert not ProviderFilter.from_entries(["*/*/aws >= 0"], []).admits_version(AWS, "0.0.0")

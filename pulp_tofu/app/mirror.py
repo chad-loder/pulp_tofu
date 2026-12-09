@@ -104,13 +104,10 @@ class TofuMirror(Handler):
                 if not versions:
                     raise
                 listing = []  # The repository still answers while upstream is down.
-            listed = bool(listing)
+            usable = [v.version for v in listing if protocols_supported(v.protocols)]
+            listed = bool(usable)
             admits = remote.provider_filter.admits_version
-            versions.update(
-                v.version
-                for v in listing
-                if protocols_supported(v.protocols) and admits(source.address, v.version)
-            )
+            versions.update(v for v in usable if admits(source.address, v))
         # A provider whose versions the filters all remove gets an empty index, so
         # OpenTofu reports that no release matches rather than that it doesn't exist.
         if not versions and not listed:

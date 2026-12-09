@@ -77,7 +77,8 @@ Patterns are case-sensitive.
   `tofu init` would accept under them, so a pre-release needs an exact `= 7.0.0-beta1`.
 - An exclude without constraints removes the whole provider. An exclude with
   constraints removes the versions in their range, pre-releases included: `>= 7.0`
-  also removes `7.1.0-beta1`.
+  also removes `7.1.0-beta1`. `7.0.0-rc1` sorts before `7.0.0`, so it stays; write
+  `>= 7.0.0-0` to remove it too.
 - Excludes win over includes. Several includes for one provider add up: a version any
   of them admits is admitted.
 
