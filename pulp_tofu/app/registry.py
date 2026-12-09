@@ -7,6 +7,7 @@ objects; nothing past this module touches upstream JSON.
 """
 
 import asyncio
+import atexit
 import json
 import re
 import time
@@ -312,7 +313,11 @@ class SessionPool:
 
         # The factory builds the session from the remote's TLS, header and timeout
         # settings; a downloader it builds carries the per-request proxy and auth.
-        probe = DownloaderFactory(remote).build(remote.url)
+        factory = DownloaderFactory(remote)
+        # The pool closes the session. pulpcore's exit hook would keep every factory
+        # alive for the life of the process and fail at exit on a closed loop.
+        atexit.unregister(factory._session_cleanup)  # pyright: ignore[reportPrivateUsage]
+        probe = factory.build(remote.url)
         if not isinstance(probe, HttpDownloader):
             raise UpstreamError(f"{display_url(remote.url)} is not an HTTP(S) URL")
         session = _Session(
