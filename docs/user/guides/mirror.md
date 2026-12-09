@@ -38,7 +38,8 @@ serves one registry host. These fields are specific to this plugin:
 | `includes`, `excludes` (`--include`, `--exclude`, repeatable) | Which providers and versions Pulp may fetch. See [Limit what the remote fetches](#limit-what-the-remote-fetches). |
 | `metadata_ttl` (`--metadata-ttl`) | How many seconds Pulp reuses a provider's version list before it refreshes the list. Default 3600. |
 | `require_signatures` (`--require-signatures`) | Refuse unsigned providers from registry.opentofu.org. Other registries must always sign. |
-| `signing_keys` (`--signing-key`, repeatable) | OpenPGP fingerprints this remote accepts. When empty, Pulp accepts the keys the registry publishes. |
+| `signing_keys` (`--signing-key`, repeatable) | OpenPGP fingerprints this remote accepts. With neither this nor `keyring` set, Pulp accepts the keys the registry publishes. |
+| `keyring` (`--keyring`) | An OpenPGP keyring whose keys this remote also accepts. See [Pinning signing keys](site:pulp_tofu/docs/user/learn/verification/#pinning-signing-keys). |
 
 The remote refuses `username` and `password`, because pulpcore would send them to the
 archive download hosts as well as to the registry.

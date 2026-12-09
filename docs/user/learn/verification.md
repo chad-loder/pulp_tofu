@@ -6,8 +6,8 @@ a provider version, Pulp makes the checks OpenTofu would make against the regist
 
 1. The `SHA256SUMS` file must carry a detached OpenPGP signature, and the signature must
    verify against a signing key the registry publishes for the provider. If the remote
-   sets `signing_keys`, the signature must instead verify against one of those
-   fingerprints.
+   sets `signing_keys` or `keyring`, the signature must instead verify against one of
+   those keys.
 2. Providers from registry.opentofu.org may be unsigned, as OpenTofu allows by default.
    A remote with `require_signatures` refuses them. Providers from any other registry
    must be signed.
@@ -52,5 +52,42 @@ To accept only HashiCorp's key on the remote `opentofu`:
     curl -u admin -X PATCH --json '{"signing_keys": ["E3E6E43D84CB852EADB0051D0C0AF313E5FD9F80"]}' \
       "$PULP<remote pulp_href>"
     ```
+
+To keep the keys themselves in Pulp, put them in an OpenPGP keyring and set the remote's
+`keyring`. The remote then also verifies signatures from a registry that publishes no
+key, and you can update the keys without touching the remote. A remote accepts the keys
+in `signing_keys` and in its keyring together; a keyring with no keys adds none, but
+still stops the remote from accepting the registry's keys.
+
+pulp-cli has no keyring commands, so create the keyring and add the keys through the
+REST API:
+
+```bash
+keyring=$(curl -u admin --json '{"name": "hashicorp"}' \
+  "$PULP/pulp/api/v3/repositories/core/openpgp_keyring/" | jq -r .pulp_href)
+curl -u admin -F file=@hashicorp.asc -F repository="$keyring" \
+  "$PULP/pulp/api/v3/content/core/openpgp_publickey/"
+```
+
+Then point the remote at it:
+
+=== "pulp-cli"
+
+    ```bash
+    pulp tofu remote update --name opentofu --keyring "$keyring"
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -u admin -X PATCH --json '{"keyring": "'"$keyring"'"}' "$PULP<remote pulp_href>"
+    ```
+
+Deleting a keyring that a remote uses fails until you clear the remote's `keyring`;
+otherwise the remote would quietly go back to accepting any key the registry offers. Setting a keyring requires permission to view it.
+
+Changing the keys does not re-verify versions Pulp has already stored. A remote serves a
+stored version only if a key it accepts signed it, so a version verified under another
+remote's keys returns `502`.
 
 Each `ProviderVersion` records the key that verified it, in `signing_key_fingerprint`.

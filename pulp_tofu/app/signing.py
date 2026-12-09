@@ -54,12 +54,12 @@ def verify_sha256sums(
     signature: bytes,
     armored_keys: Sequence[str],
     *,
-    trusted: frozenset[Fingerprint] = frozenset(),
+    trusted: frozenset[Fingerprint] | None = None,
 ) -> "Signer":
     """Verify a detached signature over ``document`` against any of ``armored_keys``.
 
-    A non-empty ``trusted`` admits only certificates with those fingerprints, whatever
-    keys the registry offers.
+    ``trusted``, when given, admits only certificates with those fingerprints, so an
+    empty set admits none.
 
     Returns:
         The certificate that verified the signature.
@@ -73,7 +73,7 @@ def verify_sha256sums(
             certs.extend(Cert.split_bytes(armored.encode()))
         except Exception as exc:  # pysequoia raises bare exceptions for parse failures.
             raise SignatureError("a signing key does not parse as OpenPGP") from exc
-    if trusted:
+    if trusted is not None:
         certs = [cert for cert in certs if Fingerprint(cert.fingerprint) in trusted]
         if not certs:
             raise SignatureError("none of the offered signing keys is a trusted key")
@@ -88,6 +88,22 @@ def verify_sha256sums(
         if _verifies(document, sig, cert):
             return Signer(fingerprint=Fingerprint(cert.fingerprint), public_key=str(cert))
     raise SignatureError("the signature does not verify against the offered keys")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Trust:
+    """The signing keys a remote accepts.
+
+    With ``fingerprints`` None, any key the registry offers is accepted. Otherwise only
+    those fingerprints are, and ``keys`` holds armored keys Pulp has for some of them,
+    which verify even when the registry offers no key.
+    """
+
+    fingerprints: frozenset[Fingerprint] | None
+    keys: tuple[str, ...] = ()
+
+    def admits(self, fingerprint: str) -> bool:
+        return self.fingerprints is None or fingerprint in self.fingerprints
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

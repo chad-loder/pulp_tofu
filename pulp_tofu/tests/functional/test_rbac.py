@@ -157,3 +157,17 @@ def test_token_edges(
     status, shown = _attempt(reader, api, "read", token.pulp_href)
     assert (status, shown.token) == (200, None)
     assert _attempt(reader, api, "delete", token.pulp_href)[0] == 204
+
+
+def test_a_remote_cannot_name_a_keyring_its_creator_cannot_see(
+    gen_user: Callable[..., Any],
+    gen_object_with_cleanup: Callable[..., Any],
+    pulpcore_bindings: Any,
+    tofu_bindings: Any,
+) -> None:
+    keyring = gen_object_with_cleanup(
+        pulpcore_bindings.RepositoriesOpenpgpKeyringApi, {"name": secrets.token_hex(8)}
+    )
+    creator = gen_user(model_roles=["tofu.tofuremote_creator"])
+    body = {**_remote_body(), "keyring": keyring.pulp_href}
+    assert _attempt(creator, tofu_bindings.RemotesTofuApi, "create", body)[0] == 400

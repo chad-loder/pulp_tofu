@@ -344,8 +344,15 @@ class TofuMirror(Handler):
             **_address_filter(source.address), version=version, _pulp_domain=get_domain()
         ).afirst()
         if existing is not None:
-            if remote.require_signatures and not existing.signing_key_fingerprint:
+            signer = existing.signing_key_fingerprint
+            if remote.require_signatures and not signer:
                 raise web.HTTPBadGateway(reason=f"{source.address} {version} is unsigned")
+            # Another remote may have stored it, trusting keys this one doesn't.
+            trust = await sync_to_async(remote.trust)()
+            if trust.fingerprints is not None and not trust.admits(signer):
+                raise web.HTTPBadGateway(
+                    reason=f"{source.address} {version} is not signed by a key this remote trusts"
+                )
             return existing
         listing = await self._listing(remote, source.address, wanted=version)
         upstream = next((v for v in listing if v.version == version), None)
