@@ -758,7 +758,13 @@ def _release_files(attrs: Mapping[str, object]) -> dict[str, UploadedFile | Arti
 
 
 def _visible_keyring(context: Mapping[str, object], keyring: object) -> object:
-    """``keyring``, if the requesting user may view it."""
+    """``keyring``, if the requesting user may view it.
+
+    pulpcore's update task validates again with ``request`` set to None, after the API
+    validated the same data for the user; that pass skips the check.
+    """
+    if "request" in context and context["request"] is None:
+        return keyring
     user = getattr(context.get("request"), "user", None)
     allowed = keyring is None or (
         isinstance(keyring, Model) and has_any_level_perm(user, "core.view_openpgpkeyring", keyring)
