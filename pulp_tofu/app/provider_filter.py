@@ -142,7 +142,12 @@ class ProviderFilter:
             host, *rest = entry.pattern.split("/")
             if not fnmatchcase(hostname, host):
                 continue
-            if len(rest) != 2 or any(_GLOB.intersection(part) or not part for part in rest):
+            if len(rest) != 2 or not all(rest):
+                raise UnlistedProvidersError(
+                    f"{entry.pattern!r} is not a hostname/namespace/type pattern, so it "
+                    "names no provider."
+                )
+            if any(_GLOB.intersection(part) for part in rest):
                 raise UnlistedProvidersError(
                     f"{entry.pattern!r} matches more than one provider. Registries can't "
                     "list their providers, so a sync needs each one named."

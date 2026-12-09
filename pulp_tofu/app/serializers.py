@@ -392,7 +392,8 @@ class TofuSyncSerializer(platform.RepositorySyncURLSerializer):
         if not named:
             raise serializers.ValidationError(
                 _(
-                    "Select at least one provider or module, or name providers in the remote's includes."
+                    "Select at least one provider or module, or name providers in the "
+                    "remote's includes that its excludes don't remove."
                 )
             )
         return attrs
