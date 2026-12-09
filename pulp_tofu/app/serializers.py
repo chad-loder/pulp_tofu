@@ -28,7 +28,7 @@ from .protocol import (
     is_provider_part,
     normalize_hostname,
 )
-from .provider_filter import parse_entry
+from .provider_filter import UnlistedProvidersError, parse_entry
 from .publishing import MAX_SMALL_FILE_BYTES, ReleaseError, ReleaseFiles, parse_release
 from .signing import parse_fingerprint
 from .versions import is_release_version
@@ -353,7 +353,10 @@ class TofuSyncSerializer(platform.RepositorySyncURLSerializer):
         many=True,
         required=False,
         default=list,
-        help_text=_("Providers to fetch; the registry offers no list of all providers."),
+        help_text=_(
+            "Providers to fetch. With no providers or modules, each of the remote's "
+            "includes that names one provider fetches the newest version it admits."
+        ),
     )
     modules = ModuleSelectionSerializer(
         many=True,
@@ -374,8 +377,25 @@ class TofuSyncSerializer(platform.RepositorySyncURLSerializer):
     @override
     def validate(self, data: dict[str, object]) -> dict[str, object]:
         attrs = cast("dict[str, object]", super().validate(data))
-        if not attrs.get("providers") and not attrs.get("modules"):
-            raise serializers.ValidationError(_("Select at least one provider or module."))
+        if attrs.get("providers") or attrs.get("modules"):
+            return attrs
+        # The parent's validate has made sure one of the two is set.
+        remote = (
+            attrs.get("remote")
+            or models.TofuRepository.objects.get(pk=self.context["repository_pk"]).remote
+        )
+        tofu_remote = cast("models.TofuRemote", cast("Remote", remote).cast())
+        try:
+            named = tofu_remote.provider_filter.named_providers(tofu_remote.hostname)
+        except UnlistedProvidersError as exc:
+            raise serializers.ValidationError({"remote": str(exc)}) from None
+        if not named:
+            raise serializers.ValidationError(
+                _(
+                    "Select at least one provider or module, or name providers in the "
+                    "remote's includes that its excludes don't remove."
+                )
+            )
         return attrs
 
 

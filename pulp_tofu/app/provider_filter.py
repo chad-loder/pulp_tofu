@@ -14,18 +14,25 @@ whitespace and OpenTofu version constraints, for example
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import Self
 
-from .constraints import ConstraintError, Constraints, parse_constraints, parse_version
+from .constraints import (
+    ConstraintError,
+    Constraints,
+    Version,
+    parse_constraints,
+    parse_version,
+)
 from .protocol import ProviderAddress
 
 log = logging.getLogger(__name__)
 
 _SEPARATOR = re.compile(r"[\t\n\v\f\r ]+")
 _CONSTRAINT_CHARACTERS = frozenset("<>=~,")
+_GLOB = frozenset("*?[")
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +44,29 @@ class FilterEntry:
 
     def matches(self, address: ProviderAddress) -> bool:
         return fnmatchcase(str(address), self.pattern)
+
+    def newest(self, versions: Iterable[str]) -> str | None:
+        """The newest of ``versions`` OpenTofu would install under this entry's constraints.
+
+        Without constraints, that is the newest release, as for an unconstrained provider.
+        """
+        best: tuple[Version, str] | None = None
+        for text in versions:
+            version = parse_version(text)
+            if version is None:
+                continue
+            if self.constraints is None:
+                if version.prerelease or version == Version(0, 0, 0):
+                    continue
+            elif not self.constraints.allows(version):
+                continue
+            if best is None or best[0].less_than(version):
+                best = (version, text)
+        return best[1] if best else None
+
+
+class UnlistedProvidersError(ValueError):
+    """An include a sync can't enumerate, because it matches more than one provider."""
 
 
 def parse_entry(text: str) -> FilterEntry:
@@ -99,6 +129,33 @@ class ProviderFilter:
         if self.restricted and not any(e.matches(address) for e in self.includes):
             return False
         return not any(e.constraints is None and e.matches(address) for e in self.excludes)
+
+    def named_providers(self, hostname: str) -> list[tuple[ProviderAddress, FilterEntry]]:
+        """Each include that names one provider on ``hostname``, with that include.
+
+        Includes whose hostname pattern doesn't match ``hostname`` are skipped. Raises
+        ``UnlistedProvidersError`` for an include that matches several providers there,
+        since registries can't list their providers.
+        """
+        named: list[tuple[ProviderAddress, FilterEntry]] = []
+        for entry in self.includes:
+            host, *rest = entry.pattern.split("/")
+            if not fnmatchcase(hostname, host):
+                continue
+            if len(rest) != 2 or not all(rest):
+                raise UnlistedProvidersError(
+                    f"{entry.pattern!r} is not a hostname/namespace/type pattern, so it "
+                    "names no provider."
+                )
+            if any(_GLOB.intersection(part) for part in rest):
+                raise UnlistedProvidersError(
+                    f"{entry.pattern!r} matches more than one provider. Registries can't "
+                    "list their providers, so a sync needs each one named."
+                )
+            address = ProviderAddress(hostname=hostname, namespace=rest[0], type=rest[1])
+            if self.admits(address):
+                named.append((address, entry))
+        return named
 
     def admits_version(self, address: ProviderAddress, version: str) -> bool:
         """Whether ``version`` of the provider at ``address`` may be fetched.

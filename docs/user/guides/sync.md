@@ -1,8 +1,8 @@
 # Sync Providers Ahead of Use
 
 A sync fetches the providers you choose into a new repository version, before any
-client asks for them. Registries publish no list of all their providers, so each sync
-names the providers it wants.
+client asks for them. Registries publish no list of all their providers, so a sync
+needs each provider named: either in the sync request, or in the remote's `includes`.
 
 To fetch the two newest releases of `hashicorp/aws` and version 3.7.2 of
 `hashicorp/random`, for two platforms:
@@ -44,6 +44,40 @@ policy decides when the archives download:
 
 - `immediate`: during the sync, and Pulp records their `h1:` hashes.
 - `on_demand`: the first time a client asks for each one.
+
+## Sync what the remote's includes name
+
+To keep the list of providers on the remote, write one include per provider and sync
+without naming any:
+
+=== "pulp-cli"
+
+    ```bash
+    pulp tofu remote update --name opentofu \
+      --include "registry.opentofu.org/hashicorp/aws 6.21.0" \
+      --include "registry.opentofu.org/hashicorp/aws 5.100.0" \
+      --include "registry.opentofu.org/hashicorp/random ~> 3.7"
+    pulp tofu repository sync --name providers --remote opentofu
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -u admin --json '{"remote": "<remote pulp_href>"}' \
+      "$PULP/pulp/api/v3/repositories/tofu/tofu/<repository id>/sync/"
+    ```
+
+Each include selects the newest version it admits, as `tofu providers mirror` selects
+the newest version a configuration's constraints allow. An include without constraints
+selects the newest release. To keep several versions, write an include for each, for
+example one per `version` in your lock files. Excludes still apply, and `platforms` and
+`mirror` work as above.
+
+Every include for the remote's registry must name one provider: an include such as
+`registry.opentofu.org/hashicorp/*` can filter what clients pull through, but Pulp
+can't enumerate it, so the sync request is refused. Includes for other registries are
+ignored. The includes drive a sync only when the request names no providers and no
+modules; a request that names any syncs only what it names.
 
 ## Serve only synced providers
 

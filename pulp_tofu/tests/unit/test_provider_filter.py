@@ -2,7 +2,7 @@ import pytest
 
 from pulp_tofu.app.constraints import ConstraintError
 from pulp_tofu.app.protocol import ProviderAddress
-from pulp_tofu.app.provider_filter import ProviderFilter, parse_entry
+from pulp_tofu.app.provider_filter import ProviderFilter, UnlistedProvidersError, parse_entry
 
 AWS = ProviderAddress(hostname="registry.opentofu.org", namespace="hashicorp", type="aws")
 
@@ -111,3 +111,44 @@ def test_entries_with_invalid_constraints_are_refused(text: str) -> None:
 def test_excludes_cover_0_0_0_though_includes_never_admit_it() -> None:
     assert not ProviderFilter.from_entries([], ["*/*/aws >= 0"]).admits_version(AWS, "0.0.0")
     assert not ProviderFilter.from_entries(["*/*/aws >= 0"], []).admits_version(AWS, "0.0.0")
+
+
+def test_includes_naming_one_provider_drive_a_sync() -> None:
+    provider_filter = ProviderFilter.from_entries(
+        [
+            "registry.opentofu.org/hashicorp/aws ~> 6.0",
+            "*/hashicorp/random",
+            "registry.terraform.io/*/*",
+            "registry.opentofu.org/hashicorp/tls",
+        ],
+        ["*/hashicorp/tls"],
+    )
+    named = provider_filter.named_providers("registry.opentofu.org")
+    assert [(str(a), e.constraints.text if e.constraints else None) for a, e in named] == [
+        ("registry.opentofu.org/hashicorp/aws", "~> 6.0"),
+        ("registry.opentofu.org/hashicorp/random", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["registry.opentofu.org/hashicorp/*", "*", "registry.opentofu.org/*", "*/*/aws", "*/h?/aws"],
+)
+def test_includes_matching_several_providers_cannot_drive_a_sync(pattern: str) -> None:
+    with pytest.raises(UnlistedProvidersError):
+        ProviderFilter.from_entries([pattern], []).named_providers("registry.opentofu.org")
+
+
+@pytest.mark.parametrize(
+    ("entry", "newest"),
+    [
+        ("*/*/aws", "6.21.0"),
+        ("*/*/aws ~> 6.0", "6.21.0"),
+        ("*/*/aws < 6.21", "6.9.0"),
+        ("*/*/aws = 7.0.0-beta1", "7.0.0-beta1"),
+        ("*/*/aws >= 8", None),
+    ],
+)
+def test_an_include_selects_the_newest_version_it_admits(entry: str, newest: str | None) -> None:
+    versions = ["5.9.0", "6.3.0", "6.21.0", "6.9.0", "7.0.0-beta1", "v8"]
+    assert parse_entry(entry).newest(versions) == newest
