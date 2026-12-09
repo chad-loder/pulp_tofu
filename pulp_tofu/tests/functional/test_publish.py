@@ -44,6 +44,32 @@ def test_published_release_is_served_by_the_registry(
     assert len(json.loads(fetch(f"{base}/versions").body)["versions"]) == 1
 
 
+def test_published_release_is_served_by_the_network_mirror(
+    publisher: Publisher, release: Release, provider_type: str, pulp_settings: Any
+) -> None:
+    publisher.publish(release_files(provider_type, "1.0.0", release))
+
+    base = URL(publisher.distribution.base_url).path
+    host = str(pulp_settings.TOFU_REGISTRY_HOSTNAME)
+    provider = f"{base}{host}/{publisher.namespace.name}/{provider_type}"
+    assert json.loads(fetch(f"{provider}/index.json").body) == {"versions": {"1.0.0": {}}}
+    archive = json.loads(fetch(f"{provider}/1.0.0.json").body)["archives"]["linux_amd64"]
+    name = archive["url"].removeprefix("1.0.0/")
+    assert fetch(f"{provider}/{archive['url']}").body == release.archives[name]
+
+
+def test_collaborator_publishes_with_pulpcore_authentication(
+    publisher: Publisher, release: Release, provider_type: str, gen_user: Callable[..., Any]
+) -> None:
+    collaborator = gen_user(
+        object_roles=[("tofu.tofunamespace_collaborator", publisher.namespace.pulp_href)]
+    )
+    with collaborator:
+        publisher.publish(release_files(provider_type, "1.0.0", release))
+    base = f"{publisher.providers}/{publisher.namespace.name}/{provider_type}"
+    assert fetch(f"{base}/versions").status == 200
+
+
 def test_a_published_version_cannot_change(
     publisher: Publisher, registry: FakeRegistry, release: Release, provider_type: str
 ) -> None:
