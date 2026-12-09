@@ -59,7 +59,7 @@ def verify_sha256sums(
     """Verify a detached signature over ``document`` against any of ``armored_keys``.
 
     ``trusted``, when given, admits only certificates with those fingerprints, so an
-    empty set admits none.
+    empty set admits none. Of several copies of one key, only the first is used.
 
     Returns:
         The certificate that verified the signature.
@@ -73,6 +73,12 @@ def verify_sha256sums(
             certs.extend(Cert.split_bytes(armored.encode()))
         except Exception as exc:  # pysequoia raises bare exceptions for parse failures.
             raise SignatureError("a signing key does not parse as OpenPGP") from exc
+    # The first copy of each key wins, so a stripped copy offered later cannot shed the
+    # revocations an earlier one carries.
+    first: dict[str, Cert] = {}
+    for cert in certs:
+        first.setdefault(cert.fingerprint, cert)
+    certs = list(first.values())
     if trusted is not None:
         certs = [cert for cert in certs if Fingerprint(cert.fingerprint) in trusted]
         if not certs:

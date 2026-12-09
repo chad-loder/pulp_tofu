@@ -343,24 +343,27 @@ class TofuMirror(Handler):
         existing = await ProviderVersion.objects.filter(
             **_address_filter(source.address), version=version, _pulp_domain=get_domain()
         ).afirst()
-        if existing is not None:
-            signer = existing.signing_key_fingerprint
-            if remote.require_signatures and not signer:
-                raise web.HTTPBadGateway(reason=f"{source.address} {version} is unsigned")
-            # Another remote may have stored it, trusting keys this one doesn't.
-            trust = await sync_to_async(remote.trust)()
-            if trust.fingerprints is not None and not trust.admits(signer):
-                raise web.HTTPBadGateway(
-                    reason=f"{source.address} {version} is not signed by a key this remote trusts"
-                )
-            return existing
-        listing = await self._listing(remote, source.address, wanted=version)
-        upstream = next((v for v in listing if v.version == version), None)
-        if upstream is None or not protocols_supported(upstream.protocols):
-            raise PathNotResolved(f"{source.address} {version}")
-        listed: UpstreamVersion = upstream
-        key = (get_domain_pk(), str(source.address), version)
-        return await _VERSIONS.run(key, lambda: _verify_and_store(remote, source.address, listed))
+        if existing is None:
+            listing = await self._listing(remote, source.address, wanted=version)
+            upstream = next((v for v in listing if v.version == version), None)
+            if upstream is None or not protocols_supported(upstream.protocols):
+                raise PathNotResolved(f"{source.address} {version}")
+            listed: UpstreamVersion = upstream
+            key = (get_domain_pk(), str(source.address), version)
+            existing = await _VERSIONS.run(
+                key, lambda: _verify_and_store(remote, source.address, listed)
+            )
+        # The row may come from another remote, stored or verified concurrently under keys
+        # this one doesn't trust.
+        signer = existing.signing_key_fingerprint
+        if remote.require_signatures and not signer:
+            raise web.HTTPBadGateway(reason=f"{source.address} {version} is unsigned")
+        trust = await sync_to_async(remote.trust)(keys=False)
+        if trust.fingerprints is not None and not trust.admits(signer):
+            raise web.HTTPBadGateway(
+                reason=f"{source.address} {version} is not signed by a key this remote trusts"
+            )
+        return existing
 
     @staticmethod
     async def _package(

@@ -45,7 +45,8 @@ async def fetch_provider_version(
     signer: Signer | None
     trust = await sync_to_async(remote.trust)()
     if trust.fingerprints is not None:
-        keys = [*info.signing_keys, *trust.keys]
+        # Pulp's copies first: verify_sha256sums keeps the first copy of each key.
+        keys = [*trust.keys, *info.signing_keys]
         signer = verify_sha256sums(shasums, signature, keys, trusted=trust.fingerprints)
     elif info.signing_keys:
         signer = verify_sha256sums(shasums, signature, info.signing_keys)
